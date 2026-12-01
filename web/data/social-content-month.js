@@ -22,6 +22,7 @@ export const brandTokens = {
   },
   claim: "Fermentos muy vivitos",
   tagline: "Buenos no, excelentes.",
+  logoText: "THE GOOD CO.",
   handle: "@co.thegood",
   whatsapp: "614 128 7489",
   city: "Chihuahua",
@@ -663,12 +664,40 @@ export const imagePresets = [
   { label: "Textura fermento", src: "/images/textura-fermento.jpg" },
 ]
 
-function withBackgroundDefaults(item) {
+/** Logos / isotipos disponibles para la marca en plantillas */
+export const logoPresets = [
+  { label: "Isotipo color", src: "/brand/icono-4.png" },
+  { label: "Logotipo horizontal", src: "/brand/logotipo-horizontal.png" },
+  {
+    label: "Isotipo 1",
+    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/Isotipo%201.png",
+  },
+  {
+    label: "Isotipo negativo blanco",
+    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/Isotipo%203_Negativo_Blanco.png",
+  },
+  {
+    label: "Logotipo 5",
+    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/LOGOTIPO%205.png",
+  },
+  {
+    label: "Logotipo 7",
+    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/LOGOTIPO%207.png",
+  },
+]
+
+function withVisualDefaults(item) {
   return {
     backgroundMode: "color",
     backgroundImage: "",
     overlay: true,
     textOnImage: "light",
+    brandVisible: true,
+    brandKind: "text",
+    brandText: brandTokens.logoText || "THE GOOD CO.",
+    brandLogoSrc: "/brand/logotipo-horizontal.png",
+    brandPosition: "top-left",
+    brandSize: "sm",
     ...item,
   }
 }
@@ -676,17 +705,17 @@ function withBackgroundDefaults(item) {
 export function normalizeStudioState(raw = {}) {
   const base = raw && typeof raw === "object" ? raw : {}
   return {
-    version: 2,
+    version: 3,
     monthId: base.monthId || monthMeta.id,
-    highlightCovers: (base.highlightCovers || highlightCovers).map(withBackgroundDefaults),
+    highlightCovers: (base.highlightCovers || highlightCovers).map(withVisualDefaults),
     highlightStories: Object.fromEntries(
       Object.entries(base.highlightStories || highlightStories).map(([key, slides]) => [
         key,
-        (slides || []).map(withBackgroundDefaults),
+        (slides || []).map(withVisualDefaults),
       ])
     ),
-    feedPosts: (base.feedPosts || feedPosts).map(withBackgroundDefaults),
-    weeklyStories: (base.weeklyStories || weeklyStories).map(withBackgroundDefaults),
+    feedPosts: (base.feedPosts || feedPosts).map(withVisualDefaults),
+    weeklyStories: (base.weeklyStories || weeklyStories).map(withVisualDefaults),
     tiktokScripts: structuredClone(base.tiktokScripts || tiktokScripts),
   }
 }

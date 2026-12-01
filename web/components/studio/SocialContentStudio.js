@@ -6,11 +6,42 @@ import {
   brandTokens,
   getDefaultStudioState,
   imagePresets,
+  logoPresets,
   monthMeta,
   normalizeStudioState,
 } from "@/data/social-content-month"
 
-const STORAGE_KEY = "tgc-social-studio-2026-12-v2"
+const STORAGE_KEY = "tgc-social-studio-2026-12-v3"
+
+const BRAND_POSITIONS = [
+  { id: "top-left", label: "Arriba izq." },
+  { id: "top-center", label: "Arriba centro" },
+  { id: "top-right", label: "Arriba der." },
+  { id: "bottom-left", label: "Abajo izq." },
+  { id: "bottom-center", label: "Abajo centro" },
+  { id: "bottom-right", label: "Abajo der." },
+]
+
+const BRAND_POSITION_CLASS = {
+  "top-left": "top-0 left-0 items-start text-left",
+  "top-center": "top-0 left-0 right-0 items-center text-center",
+  "top-right": "top-0 right-0 items-end text-right",
+  "bottom-left": "bottom-0 left-0 items-start text-left",
+  "bottom-center": "bottom-0 left-0 right-0 items-center text-center",
+  "bottom-right": "bottom-0 right-0 items-end text-right",
+}
+
+const BRAND_TEXT_SIZE = {
+  sm: "text-[11px]",
+  md: "text-sm",
+  lg: "text-base",
+}
+
+const BRAND_LOGO_SIZE = {
+  sm: "h-6",
+  md: "h-9",
+  lg: "h-12",
+}
 
 const TONE_HEX = {
   cream: brandTokens.cream,
@@ -84,11 +115,35 @@ function TextBox({ value, onChange, multiline = false, rows = 3, className = "" 
   )
 }
 
-function BrandMark({ light = false }) {
+function BrandMarkLayer({ item, light = false }) {
+  if (item.brandVisible === false) return null
+
+  const position = item.brandPosition || "top-left"
+  const size = item.brandSize || "sm"
+  const kind = item.brandKind || "text"
+  const pad = "p-5"
+
   return (
-    <p className={`font-brand text-[11px] tracking-tight ${light ? "text-cream/90" : "text-deep/80"}`}>
-      THE GOOD CO.
-    </p>
+    <div
+      className={`pointer-events-none absolute z-20 flex ${pad} ${BRAND_POSITION_CLASS[position] || BRAND_POSITION_CLASS["top-left"]}`}
+    >
+      {kind === "logo" && item.brandLogoSrc ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={item.brandLogoSrc}
+          alt={item.brandText || brandTokens.logoText}
+          className={`${BRAND_LOGO_SIZE[size] || BRAND_LOGO_SIZE.sm} w-auto max-w-[70%] object-contain`}
+        />
+      ) : (
+        <p
+          className={`font-brand tracking-tight ${BRAND_TEXT_SIZE[size] || BRAND_TEXT_SIZE.sm} ${
+            light ? "text-cream/90" : "text-deep/80"
+          }`}
+        >
+          {item.brandText || brandTokens.logoText}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -105,6 +160,10 @@ function FrameSurface({ item, aspect = "story", exportMode = false, children, fr
 
   const padClass = exportMode ? (isStory ? "p-16" : "p-20") : isStory ? "p-5" : "p-7"
   const radiusClass = exportMode ? "rounded-none" : isStory ? "rounded-[1.75rem]" : "rounded-[1.5rem]"
+  const brandPosition = item.brandPosition || "top-left"
+  const brandVisible = item.brandVisible !== false
+  const brandReserveTop = brandVisible && brandPosition.startsWith("top")
+  const brandReserveBottom = brandVisible && brandPosition.startsWith("bottom")
 
   const backgroundStyle =
     item.backgroundMode === "image" && item.backgroundImage
@@ -132,7 +191,160 @@ function FrameSurface({ item, aspect = "story", exportMode = false, children, fr
           aria-hidden
         />
       ) : null}
-      <div className={`relative z-10 flex h-full flex-col justify-between ${padClass}`}>{children}</div>
+      <BrandMarkLayer item={item} light={light} />
+      <div
+        className={`relative z-10 flex h-full flex-col justify-between ${padClass} ${
+          brandReserveTop ? "pt-12" : ""
+        } ${brandReserveBottom ? "pb-12" : ""}`}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function BrandControls({ item, onChange }) {
+  function readLogoFile(file) {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      onChange({
+        brandVisible: true,
+        brandKind: "logo",
+        brandLogoSrc: String(reader.result || ""),
+      })
+    }
+    reader.readAsDataURL(file)
+  }
+
+  return (
+    <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
+      <p className="font-display text-sm font-bold">Marca / logo</p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => onChange({ brandVisible: true, brandKind: "text" })}
+          className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
+            item.brandVisible !== false && item.brandKind !== "logo"
+              ? "bg-deep text-cream"
+              : "bg-cream text-deep"
+          }`}
+        >
+          Texto
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onChange({
+              brandVisible: true,
+              brandKind: "logo",
+              brandLogoSrc: item.brandLogoSrc || logoPresets[0].src,
+            })
+          }
+          className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
+            item.brandVisible !== false && item.brandKind === "logo"
+              ? "bg-deep text-cream"
+              : "bg-cream text-deep"
+          }`}
+        >
+          Logo imagen
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange({ brandVisible: false })}
+          className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
+            item.brandVisible === false ? "bg-deep text-cream" : "bg-cream text-deep"
+          }`}
+        >
+          Ocultar
+        </button>
+      </div>
+
+      {item.brandVisible !== false && item.brandKind !== "logo" ? (
+        <Field label="Texto de marca">
+          <TextBox
+            value={item.brandText || brandTokens.logoText}
+            onChange={(brandText) => onChange({ brandText, brandKind: "text", brandVisible: true })}
+            className="font-brand"
+          />
+        </Field>
+      ) : null}
+
+      {item.brandVisible !== false && item.brandKind === "logo" ? (
+        <>
+          <Field label="Preset de logo">
+            <select
+              value={
+                logoPresets.some((preset) => preset.src === item.brandLogoSrc)
+                  ? item.brandLogoSrc
+                  : ""
+              }
+              onChange={(event) =>
+                onChange({
+                  brandVisible: true,
+                  brandKind: "logo",
+                  brandLogoSrc: event.target.value,
+                })
+              }
+              className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
+            >
+              <option value="">Elegir…</option>
+              {logoPresets.map((preset) => (
+                <option key={preset.src} value={preset.src}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="URL / ruta del logo">
+            <TextBox
+              value={item.brandLogoSrc?.startsWith("data:") ? "" : item.brandLogoSrc || ""}
+              onChange={(brandLogoSrc) =>
+                onChange({ brandVisible: true, brandKind: "logo", brandLogoSrc })
+              }
+            />
+          </Field>
+          <Field label="Subir logo">
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(event) => readLogoFile(event.target.files?.[0])}
+              className="block w-full text-xs"
+            />
+          </Field>
+        </>
+      ) : null}
+
+      {item.brandVisible !== false ? (
+        <>
+          <Field label="Posición">
+            <select
+              value={item.brandPosition || "top-left"}
+              onChange={(event) => onChange({ brandPosition: event.target.value })}
+              className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
+            >
+              {BRAND_POSITIONS.map((position) => (
+                <option key={position.id} value={position.id}>
+                  {position.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Tamaño">
+            <select
+              value={item.brandSize || "sm"}
+              onChange={(event) => onChange({ brandSize: event.target.value })}
+              className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
+            >
+              <option value="sm">Chico</option>
+              <option value="md">Mediano</option>
+              <option value="lg">Grande</option>
+            </select>
+          </Field>
+        </>
+      ) : (
+        <p className="text-xs text-deep/55">La marca está oculta en esta pieza.</p>
+      )}
     </div>
   )
 }
@@ -306,10 +518,20 @@ export default function SocialContentStudio() {
     try {
       const serializable = JSON.parse(JSON.stringify(normalized))
       // Evitar tumbar localStorage con data URLs enormes
-      const stripDataUrls = (item) =>
-        item?.backgroundImage?.startsWith("data:")
-          ? { ...item, backgroundImage: "", backgroundMode: item.backgroundMode }
-          : item
+      const stripDataUrls = (item) => {
+        let next = item
+        if (item?.backgroundImage?.startsWith("data:")) {
+          next = { ...next, backgroundImage: "", backgroundMode: item.backgroundMode }
+        }
+        if (item?.brandLogoSrc?.startsWith("data:")) {
+          next = {
+            ...next,
+            brandLogoSrc: "/brand/logotipo-horizontal.png",
+            brandKind: item.brandKind || "logo",
+          }
+        }
+        return next
+      }
       serializable.highlightCovers = serializable.highlightCovers.map(stripDataUrls)
       serializable.feedPosts = serializable.feedPosts.map(stripDataUrls)
       serializable.weeklyStories = serializable.weeklyStories.map(stripDataUrls)
@@ -679,8 +901,7 @@ export default function SocialContentStudio() {
                 <div ref={previewRef}>
                   <FrameSurface item={editingHighlightItem} aspect="story">
                     <div>
-                      <BrandMark light={isLightText(editingHighlightItem)} />
-                      <p className="mt-4 font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-80">
+                      <p className="font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-80">
                         {editingHighlightItem.eyebrow || editingHighlightItem.subtitle}
                       </p>
                       <p className="mt-2 whitespace-pre-line font-display text-2xl font-bold leading-tight">
@@ -774,6 +995,7 @@ export default function SocialContentStudio() {
                     </>
                   ) : null}
                 </div>
+                <BrandControls item={editingHighlightItem} onChange={patchHighlightItem} />
                 <BackgroundControls item={editingHighlightItem} onChange={patchHighlightItem} />
               </div>
             </div>
@@ -808,8 +1030,7 @@ export default function SocialContentStudio() {
                 <div ref={section === "posts" ? previewRef : null}>
                   <FrameSurface item={activePost} aspect="post">
                     <div>
-                      <BrandMark light={isLightText(activePost)} />
-                      <p className="mt-6 font-ui text-xs font-bold uppercase tracking-[0.16em] opacity-75">
+                      <p className="font-ui text-xs font-bold uppercase tracking-[0.16em] opacity-75">
                         {activePost.eyebrow}
                       </p>
                       <p className="mt-3 font-display text-4xl font-bold leading-none">{activePost.title}</p>
@@ -890,6 +1111,10 @@ export default function SocialContentStudio() {
                     />
                   </Field>
                 </div>
+                <BrandControls
+                  item={activePost}
+                  onChange={(patch) => updatePost(activePost.id, patch)}
+                />
                 <BackgroundControls
                   item={activePost}
                   onChange={(patch) => updatePost(activePost.id, patch)}
@@ -926,8 +1151,7 @@ export default function SocialContentStudio() {
                 <div ref={section === "stories" ? previewRef : null}>
                   <FrameSurface item={activeStory} aspect="story">
                     <div>
-                      <BrandMark light={isLightText(activeStory)} />
-                      <p className="mt-4 font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-75">
+                      <p className="font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-75">
                         {activeStory.eyebrow}
                       </p>
                       <p className="mt-2 font-display text-2xl font-bold leading-tight">
@@ -989,6 +1213,10 @@ export default function SocialContentStudio() {
                     />
                   </Field>
                 </div>
+                <BrandControls
+                  item={activeStory}
+                  onChange={(patch) => updateWeeklyStory(activeStory.id, patch)}
+                />
                 <BackgroundControls
                   item={activeStory}
                   onChange={(patch) => updateWeeklyStory(activeStory.id, patch)}
