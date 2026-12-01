@@ -648,14 +648,49 @@ export const monthMeta = {
   ],
 }
 
-export function getDefaultStudioState() {
+/** Fondos sugeridos desde el banco de fotos del sitio */
+export const imagePresets = [
+  { label: "Kéfir natural", src: "/images/kefir-natural.jpg" },
+  { label: "Kéfir fresa", src: "/images/kefir-fresa.jpg" },
+  { label: "Kéfir mango", src: "/images/kefir-mango.jpg" },
+  { label: "Kéfir lineup", src: "/images/kefir-lineup.jpg" },
+  { label: "Kombucha natural", src: "/images/kombucha-natural.jpg" },
+  { label: "Kombucha lifestyle", src: "/images/kombucha-lifestyle.jpg" },
+  { label: "Hero fermentos", src: "/images/hero-fermentos.jpg" },
+  { label: "Momento mañana", src: "/images/momento-manana.jpg" },
+  { label: "Momento comida", src: "/images/momento-comida.jpg" },
+  { label: "Proceso lotes", src: "/images/proceso-lotes.jpg" },
+  { label: "Textura fermento", src: "/images/textura-fermento.jpg" },
+]
+
+function withBackgroundDefaults(item) {
   return {
-    version: 1,
-    monthId: monthMeta.id,
-    highlightCovers: structuredClone(highlightCovers),
-    highlightStories: structuredClone(highlightStories),
-    feedPosts: structuredClone(feedPosts),
-    weeklyStories: structuredClone(weeklyStories),
-    tiktokScripts: structuredClone(tiktokScripts),
+    backgroundMode: "color",
+    backgroundImage: "",
+    overlay: true,
+    textOnImage: "light",
+    ...item,
   }
+}
+
+export function normalizeStudioState(raw = {}) {
+  const base = raw && typeof raw === "object" ? raw : {}
+  return {
+    version: 2,
+    monthId: base.monthId || monthMeta.id,
+    highlightCovers: (base.highlightCovers || highlightCovers).map(withBackgroundDefaults),
+    highlightStories: Object.fromEntries(
+      Object.entries(base.highlightStories || highlightStories).map(([key, slides]) => [
+        key,
+        (slides || []).map(withBackgroundDefaults),
+      ])
+    ),
+    feedPosts: (base.feedPosts || feedPosts).map(withBackgroundDefaults),
+    weeklyStories: (base.weeklyStories || weeklyStories).map(withBackgroundDefaults),
+    tiktokScripts: structuredClone(base.tiktokScripts || tiktokScripts),
+  }
+}
+
+export function getDefaultStudioState() {
+  return normalizeStudioState({})
 }

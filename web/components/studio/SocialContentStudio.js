@@ -1,22 +1,27 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { toPng } from "html-to-image"
 import {
   brandTokens,
   getDefaultStudioState,
+  imagePresets,
   monthMeta,
+  normalizeStudioState,
 } from "@/data/social-content-month"
 
-const STORAGE_KEY = "tgc-social-studio-2026-12"
+const STORAGE_KEY = "tgc-social-studio-2026-12-v2"
 
-const TONE_CLASSES = {
-  cream: "bg-cream text-deep",
-  sky: "bg-sky text-cream",
-  deep: "bg-deep text-cream",
-  yellow: "bg-yellow text-deep",
-  orange: "bg-orange text-cream",
-  coral: "bg-coral text-cream",
+const TONE_HEX = {
+  cream: brandTokens.cream,
+  sky: brandTokens.sky,
+  deep: brandTokens.deep,
+  yellow: brandTokens.yellow,
+  orange: brandTokens.orange,
+  coral: brandTokens.coral,
 }
+
+const LIGHT_TEXT_TONES = new Set(["sky", "deep", "orange", "coral"])
 
 const SECTIONS = [
   { id: "calendario", label: "Calendario" },
@@ -24,11 +29,15 @@ const SECTIONS = [
   { id: "posts", label: "Posts" },
   { id: "stories", label: "Stories de la semana" },
   { id: "tiktok", label: "TikTok / Reels" },
+  { id: "canva", label: "JSON y Canva" },
   { id: "brand", label: "Brandbook" },
 ]
 
-function toneClass(tone) {
-  return TONE_CLASSES[tone] || TONE_CLASSES.cream
+function isLightText(item) {
+  if (item.backgroundMode === "image") {
+    return item.textOnImage !== "dark"
+  }
+  return LIGHT_TEXT_TONES.has(item.tone)
 }
 
 function formatDate(iso) {
@@ -41,60 +50,37 @@ function formatDate(iso) {
   })
 }
 
-function Editable({
-  value,
-  onChange,
-  className = "",
-  multiline = false,
-  as: As = "div",
-  panel = false,
-}) {
+function Field({ label, children }) {
+  return (
+    <label className="block space-y-1">
+      <span className="font-ui text-xs font-bold uppercase tracking-wider text-deep/55">{label}</span>
+      {children}
+    </label>
+  )
+}
+
+function TextBox({ value, onChange, multiline = false, rows = 3, className = "" }) {
+  const shared =
+    "w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm leading-relaxed text-deep outline-none focus:border-sky"
   if (multiline) {
     return (
       <textarea
-        value={value}
+        value={value ?? ""}
         onChange={(event) => onChange(event.target.value)}
-        rows={panel ? 4 : 5}
+        rows={rows}
         spellCheck={false}
-        className={
-          panel
-            ? `w-full resize-y rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm leading-relaxed text-deep outline-none focus:border-sky ${className}`
-            : `w-full resize-none border-0 bg-transparent p-0 text-sm leading-relaxed text-inherit outline-none opacity-90 ${className}`
-        }
+        className={`${shared} resize-y ${className}`}
       />
     )
   }
-
   return (
-    <As
-      contentEditable
-      suppressContentEditableWarning
+    <input
+      type="text"
+      value={value ?? ""}
+      onChange={(event) => onChange(event.target.value)}
       spellCheck={false}
-      onBlur={(event) => onChange(event.currentTarget.textContent || "")}
-      className={`outline-none focus:ring-2 focus:ring-sky/40 ${className}`}
-    >
-      {value}
-    </As>
-  )
-}
-
-function FrameStory({ children, className = "" }) {
-  return (
-    <div
-      className={`relative mx-auto aspect-[9/16] w-full max-w-[280px] overflow-hidden rounded-[1.75rem] border border-deep/10 shadow-sm ${className}`}
-    >
-      {children}
-    </div>
-  )
-}
-
-function FramePost({ children, className = "" }) {
-  return (
-    <div
-      className={`relative mx-auto aspect-square w-full max-w-[360px] overflow-hidden rounded-[1.5rem] border border-deep/10 shadow-sm ${className}`}
-    >
-      {children}
-    </div>
+      className={`${shared} ${className}`}
+    />
   )
 }
 
@@ -106,56 +92,250 @@ function BrandMark({ light = false }) {
   )
 }
 
+function FrameSurface({ item, aspect = "story", exportMode = false, children, frameRef }) {
+  const light = isLightText(item)
+  const isStory = aspect === "story"
+  const sizeClass = exportMode
+    ? isStory
+      ? "h-[1920px] w-[1080px]"
+      : "h-[1080px] w-[1080px]"
+    : isStory
+      ? "aspect-[9/16] w-full max-w-[280px]"
+      : "aspect-square w-full max-w-[360px]"
+
+  const padClass = exportMode ? (isStory ? "p-16" : "p-20") : isStory ? "p-5" : "p-7"
+  const radiusClass = exportMode ? "rounded-none" : isStory ? "rounded-[1.75rem]" : "rounded-[1.5rem]"
+
+  const backgroundStyle =
+    item.backgroundMode === "image" && item.backgroundImage
+      ? {
+          backgroundImage: `url(${item.backgroundImage})`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          backgroundColor: TONE_HEX[item.tone] || TONE_HEX.cream,
+        }
+      : {
+          backgroundColor: TONE_HEX[item.tone] || TONE_HEX.cream,
+        }
+
+  return (
+    <div
+      ref={frameRef}
+      className={`relative mx-auto overflow-hidden border border-deep/10 ${radiusClass} ${sizeClass} ${
+        light ? "text-cream" : "text-deep"
+      }`}
+      style={backgroundStyle}
+    >
+      {item.backgroundMode === "image" && item.backgroundImage && item.overlay !== false ? (
+        <div
+          className={`absolute inset-0 ${light ? "bg-deep/55" : "bg-cream/55"}`}
+          aria-hidden
+        />
+      ) : null}
+      <div className={`relative z-10 flex h-full flex-col justify-between ${padClass}`}>{children}</div>
+    </div>
+  )
+}
+
+function BackgroundControls({ item, onChange }) {
+  function readFile(file) {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      onChange({
+        backgroundMode: "image",
+        backgroundImage: String(reader.result || ""),
+      })
+    }
+    reader.readAsDataURL(file)
+  }
+
+  return (
+    <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
+      <p className="font-display text-sm font-bold">Fondo</p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => onChange({ backgroundMode: "color", backgroundImage: "" })}
+          className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
+            item.backgroundMode !== "image" ? "bg-deep text-cream" : "bg-cream text-deep"
+          }`}
+        >
+          Color fijo
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onChange({
+              backgroundMode: "image",
+              backgroundImage: item.backgroundImage || imagePresets[0].src,
+            })
+          }
+          className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
+            item.backgroundMode === "image" ? "bg-deep text-cream" : "bg-cream text-deep"
+          }`}
+        >
+          Imagen
+        </button>
+      </div>
+
+      <Field label="Tono / color de marca">
+        <select
+          value={item.tone}
+          onChange={(event) => onChange({ tone: event.target.value })}
+          className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
+        >
+          {Object.keys(TONE_HEX).map((tone) => (
+            <option key={tone} value={tone}>
+              {tone}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      {item.backgroundMode === "image" ? (
+        <>
+          <Field label="Preset del banco de fotos">
+            <select
+              value={imagePresets.some((preset) => preset.src === item.backgroundImage) ? item.backgroundImage : ""}
+              onChange={(event) =>
+                onChange({
+                  backgroundMode: "image",
+                  backgroundImage: event.target.value,
+                })
+              }
+              className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
+            >
+              <option value="">Elegir…</option>
+              {imagePresets.map((preset) => (
+                <option key={preset.src} value={preset.src}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="URL de imagen (o ruta /images/…)">
+            <TextBox
+              value={item.backgroundImage?.startsWith("data:") ? "" : item.backgroundImage || ""}
+              onChange={(backgroundImage) =>
+                onChange({ backgroundMode: "image", backgroundImage })
+              }
+            />
+          </Field>
+          <Field label="Subir imagen desde tu dispositivo">
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(event) => readFile(event.target.files?.[0])}
+              className="block w-full text-xs"
+            />
+          </Field>
+          <div className="flex flex-wrap gap-3 text-sm">
+            <label className="inline-flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={item.overlay !== false}
+                onChange={(event) => onChange({ overlay: event.target.checked })}
+              />
+              Overlay para legibilidad
+            </label>
+            <label className="inline-flex items-center gap-2">
+              Texto
+              <select
+                value={item.textOnImage || "light"}
+                onChange={(event) => onChange({ textOnImage: event.target.value })}
+                className="rounded-lg border border-deep/15 bg-cream px-2 py-1 text-xs"
+              >
+                <option value="light">claro</option>
+                <option value="dark">oscuro</option>
+              </select>
+            </label>
+          </div>
+          <p className="text-xs text-deep/55">
+            Si subes un archivo grande, puede no caber en el guardado local; descarga PNG o JSON
+            después de ajustar.
+          </p>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 export default function SocialContentStudio() {
   const [section, setSection] = useState("calendario")
   const [state, setState] = useState(null)
-  const [activeHighlight, setActiveHighlight] = useState(highlightDefaultId())
+  const [activeHighlight, setActiveHighlight] = useState("highlight-compra")
+  const [activeSlideId, setActiveSlideId] = useState(null)
   const [activePostId, setActivePostId] = useState(null)
+  const [activeStoryId, setActiveStoryId] = useState(null)
   const [status, setStatus] = useState("")
+  const [exporting, setExporting] = useState(false)
+  const importRef = useRef(null)
+  const previewRef = useRef(null)
+  const exportHostRef = useRef(null)
 
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        setState(JSON.parse(raw))
-      } else {
-        setState(getDefaultStudioState())
-      }
+      const next = normalizeStudioState(raw ? JSON.parse(raw) : {})
+      setState(next)
+      setActiveHighlight(next.highlightCovers[0]?.id || "highlight-compra")
+      setActivePostId(next.feedPosts[0]?.id || null)
+      setActiveStoryId(next.weeklyStories[0]?.id || null)
+      const firstSlides = next.highlightStories[next.highlightCovers[0]?.id] || []
+      setActiveSlideId(firstSlides[0]?.id || null)
     } catch {
-      setState(getDefaultStudioState())
+      const next = getDefaultStudioState()
+      setState(next)
     }
   }, [])
 
   useEffect(() => {
-    if (!state) return
-    if (!activePostId && state.feedPosts?.[0]) {
-      setActivePostId(state.feedPosts[0].id)
+    if (!state || !activeHighlight) return
+    const slides = state.highlightStories[activeHighlight] || []
+    if (!slides.find((slide) => slide.id === activeSlideId)) {
+      setActiveSlideId(slides[0]?.id || null)
     }
-  }, [state, activePostId])
+  }, [state, activeHighlight, activeSlideId])
 
   function persist(next) {
-    setState(next)
+    const normalized = normalizeStudioState(next)
+    setState(normalized)
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      const serializable = JSON.parse(JSON.stringify(normalized))
+      // Evitar tumbar localStorage con data URLs enormes
+      const stripDataUrls = (item) =>
+        item?.backgroundImage?.startsWith("data:")
+          ? { ...item, backgroundImage: "", backgroundMode: item.backgroundMode }
+          : item
+      serializable.highlightCovers = serializable.highlightCovers.map(stripDataUrls)
+      serializable.feedPosts = serializable.feedPosts.map(stripDataUrls)
+      serializable.weeklyStories = serializable.weeklyStories.map(stripDataUrls)
+      serializable.highlightStories = Object.fromEntries(
+        Object.entries(serializable.highlightStories).map(([key, slides]) => [
+          key,
+          slides.map(stripDataUrls),
+        ])
+      )
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable))
       setStatus("Guardado en este navegador")
     } catch {
-      setStatus("No se pudo guardar en localStorage")
+      setStatus("Guardado parcial: imagen local no persistió (usa Descargar PNG)")
     }
   }
 
   function updateHighlightCover(id, patch) {
-    const next = {
+    persist({
       ...state,
       highlightCovers: state.highlightCovers.map((item) =>
         item.id === id ? { ...item, ...patch } : item
       ),
-    }
-    persist(next)
+    })
   }
 
   function updateHighlightSlide(highlightId, slideId, patch) {
     const slides = state.highlightStories[highlightId] || []
-    const next = {
+    persist({
       ...state,
       highlightStories: {
         ...state.highlightStories,
@@ -163,43 +343,41 @@ export default function SocialContentStudio() {
           slide.id === slideId ? { ...slide, ...patch } : slide
         ),
       },
-    }
-    persist(next)
+    })
   }
 
   function updatePost(id, patch) {
-    const next = {
+    persist({
       ...state,
       feedPosts: state.feedPosts.map((post) => (post.id === id ? { ...post, ...patch } : post)),
-    }
-    persist(next)
+    })
   }
 
   function updateWeeklyStory(id, patch) {
-    const next = {
+    persist({
       ...state,
       weeklyStories: state.weeklyStories.map((story) =>
         story.id === id ? { ...story, ...patch } : story
       ),
-    }
-    persist(next)
+    })
   }
 
   function updateTiktok(id, patch) {
-    const next = {
+    persist({
       ...state,
       tiktokScripts: state.tiktokScripts.map((item) =>
         item.id === id ? { ...item, ...patch } : item
       ),
-    }
-    persist(next)
+    })
   }
 
   function resetAll() {
     const fresh = getDefaultStudioState()
     persist(fresh)
     setActiveHighlight(fresh.highlightCovers[0]?.id)
+    setActiveSlideId(fresh.highlightStories[fresh.highlightCovers[0]?.id]?.[0]?.id || null)
     setActivePostId(fresh.feedPosts[0]?.id)
+    setActiveStoryId(fresh.weeklyStories[0]?.id)
     setStatus("Contenido restablecido al original")
   }
 
@@ -211,7 +389,26 @@ export default function SocialContentStudio() {
     anchor.download = `the-good-co-contenido-${monthMeta.id}.json`
     anchor.click()
     URL.revokeObjectURL(url)
-    setStatus("JSON exportado")
+    setStatus("JSON exportado (respaldo del studio, no de Canva)")
+  }
+
+  function importJsonFile(file) {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || "{}"))
+        const next = normalizeStudioState(parsed)
+        persist(next)
+        setActiveHighlight(next.highlightCovers[0]?.id)
+        setActivePostId(next.feedPosts[0]?.id)
+        setActiveStoryId(next.weeklyStories[0]?.id)
+        setStatus("JSON importado al studio")
+      } catch {
+        setStatus("No se pudo leer ese JSON")
+      }
+    }
+    reader.readAsText(file)
   }
 
   async function copyText(text) {
@@ -220,6 +417,45 @@ export default function SocialContentStudio() {
       setStatus("Copiado al portapapeles")
     } catch {
       setStatus("No se pudo copiar")
+    }
+  }
+
+  async function downloadPng({ item, aspect, renderContent, filename }) {
+    if (!exportHostRef.current) return
+    setExporting(true)
+    setStatus("Generando PNG…")
+    const host = exportHostRef.current
+    host.innerHTML = ""
+    const mount = document.createElement("div")
+    host.appendChild(mount)
+
+    // Render via React would be cleaner; use DOM clone of preview instead.
+    const source = previewRef.current
+    if (!source) {
+      setExporting(false)
+      setStatus("No hay vista previa para exportar")
+      return
+    }
+
+    try {
+      const width = aspect === "story" ? 1080 : 1080
+      const height = aspect === "story" ? 1920 : 1080
+      const dataUrl = await toPng(source, {
+        cacheBust: true,
+        pixelRatio: Math.max(2, Math.ceil(width / source.offsetWidth)),
+        backgroundColor: TONE_HEX[item.tone] || TONE_HEX.cream,
+      })
+      const anchor = document.createElement("a")
+      anchor.href = dataUrl
+      anchor.download = filename
+      anchor.click()
+      setStatus(`PNG listo: ${filename}`)
+    } catch (error) {
+      console.error(error)
+      setStatus("No se pudo exportar PNG (prueba sin imagen externa)")
+    } finally {
+      host.innerHTML = ""
+      setExporting(false)
     }
   }
 
@@ -267,7 +503,21 @@ export default function SocialContentStudio() {
   const activeCover =
     state.highlightCovers.find((item) => item.id === activeHighlight) || state.highlightCovers[0]
   const activeSlides = state.highlightStories[activeCover?.id] || []
+  const activeSlide =
+    activeSlides.find((slide) => slide.id === activeSlideId) || activeSlides[0] || null
+  const editingHighlightItem = activeSlide || activeCover
+  const editingHighlightKind = activeSlide ? "slide" : "cover"
   const activePost = state.feedPosts.find((post) => post.id === activePostId) || state.feedPosts[0]
+  const activeStory =
+    state.weeklyStories.find((story) => story.id === activeStoryId) || state.weeklyStories[0]
+
+  function patchHighlightItem(patch) {
+    if (editingHighlightKind === "slide" && activeSlide) {
+      updateHighlightSlide(activeCover.id, activeSlide.id, patch)
+    } else if (activeCover) {
+      updateHighlightCover(activeCover.id, patch)
+    }
+  }
 
   return (
     <div className="mx-auto grid max-w-7xl gap-8 px-4 py-8 lg:grid-cols-[220px_1fr]">
@@ -276,7 +526,10 @@ export default function SocialContentStudio() {
           {monthMeta.label}
         </p>
         <h1 className="font-display mt-2 text-2xl font-bold leading-tight">Studio editable</h1>
-        <p className="mt-2 text-sm leading-relaxed text-deep/65">{monthMeta.objective}</p>
+        <p className="mt-2 text-sm leading-relaxed text-deep/65">
+          Edita cajas de texto y fondos (color o imagen). El JSON es respaldo del studio; para Canva
+          usa PNG + copy.
+        </p>
 
         <nav className="mt-6 flex flex-wrap gap-2 lg:flex-col">
           {SECTIONS.map((item) => (
@@ -285,9 +538,7 @@ export default function SocialContentStudio() {
               type="button"
               onClick={() => setSection(item.id)}
               className={`rounded-full px-3 py-2 text-left font-ui text-sm font-bold transition ${
-                section === item.id
-                  ? "bg-deep text-cream"
-                  : "bg-white text-deep hover:bg-sky/10"
+                section === item.id ? "bg-deep text-cream" : "bg-white text-deep hover:bg-sky/10"
               }`}
             >
               {item.label}
@@ -305,6 +556,23 @@ export default function SocialContentStudio() {
           </button>
           <button
             type="button"
+            onClick={() => importRef.current?.click()}
+            className="rounded-full border border-deep/20 bg-white px-3 py-2 font-ui text-sm font-bold text-deep"
+          >
+            Importar JSON
+          </button>
+          <input
+            ref={importRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(event) => {
+              importJsonFile(event.target.files?.[0])
+              event.target.value = ""
+            }}
+          />
+          <button
+            type="button"
             onClick={resetAll}
             className="rounded-full border border-deep/20 bg-white px-3 py-2 font-ui text-sm font-bold text-deep"
           >
@@ -320,22 +588,10 @@ export default function SocialContentStudio() {
             <header>
               <h2 className="font-display text-3xl font-bold">Calendario del mes</h2>
               <p className="mt-2 max-w-2xl text-deep/70">
-                Vista rápida de posts, stories semanales y TikToks. Los highlights son evergreen:
-                cárgalos una vez en Instagram y ajústalos cuando cambie el punto de venta.
+                Vista rápida. En cada sección editas textos en cajas y puedes cambiar el fondo a
+                imagen.
               </p>
             </header>
-
-            <div className="flex flex-wrap gap-2">
-              {monthMeta.pillars.map((pillar) => (
-                <span
-                  key={pillar.id}
-                  className={`rounded-full px-3 py-1 font-ui text-xs font-bold ${toneClass(pillar.color)}`}
-                >
-                  {pillar.label}
-                </span>
-              ))}
-            </div>
-
             <div className="overflow-x-auto rounded-[1.5rem] border border-base-300/70 bg-white">
               <table className="w-full min-w-[640px] text-left text-sm">
                 <thead>
@@ -351,29 +607,23 @@ export default function SocialContentStudio() {
                     <tr key={`${row.kind}-${row.id}`} className="border-b border-base-300/50 last:border-0">
                       <td className="p-3 whitespace-nowrap">{formatDate(row.date)}</td>
                       <td className="p-3">{row.kind}</td>
-                      <td className="p-3 uppercase tracking-wide text-xs text-deep/55">{row.pillar}</td>
+                      <td className="p-3 text-xs uppercase tracking-wide text-deep/55">{row.pillar}</td>
                       <td className="p-3 font-display font-bold">{row.title}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-
-            <ul className="space-y-2 text-sm text-deep/65">
-              {monthMeta.notes.map((note) => (
-                <li key={note}>• {note}</li>
-              ))}
-            </ul>
           </section>
         ) : null}
 
-        {section === "highlights" ? (
+        {section === "highlights" && activeCover ? (
           <section className="space-y-6">
             <header>
               <h2 className="font-display text-3xl font-bold">Historias destacadas</h2>
               <p className="mt-2 max-w-2xl text-deep/70">
-                Portadas + slides editables (9:16). Haz clic en el texto de la plantilla para
-                ajustar copy. Los campos con [EDITAR] son para tu punto de venta real.
+                Elige portada o slide, edita las cajas a la derecha y cambia el fondo a color o
+                imagen. Luego descarga PNG para Canva.
               </p>
             </header>
 
@@ -382,7 +632,10 @@ export default function SocialContentStudio() {
                 <button
                   key={cover.id}
                   type="button"
-                  onClick={() => setActiveHighlight(cover.id)}
+                  onClick={() => {
+                    setActiveHighlight(cover.id)
+                    setActiveSlideId(null)
+                  }}
                   className={`rounded-full px-3 py-2 font-ui text-sm font-bold ${
                     activeHighlight === cover.id ? "bg-deep text-cream" : "bg-white text-deep"
                   }`}
@@ -392,127 +645,145 @@ export default function SocialContentStudio() {
               ))}
             </div>
 
-            <div className="grid gap-6 xl:grid-cols-[280px_1fr]">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveSlideId(null)}
+                className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
+                  !activeSlideId ? "bg-sky text-cream" : "bg-cream text-deep"
+                }`}
+              >
+                Portada
+              </button>
+              {activeSlides.map((slide, index) => (
+                <button
+                  key={slide.id}
+                  type="button"
+                  onClick={() => setActiveSlideId(slide.id)}
+                  className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
+                    activeSlideId === slide.id ? "bg-sky text-cream" : "bg-cream text-deep"
+                  }`}
+                >
+                  Slide {index + 1}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
               <div>
-                <p className="mb-3 font-ui text-xs font-bold uppercase tracking-wider text-deep/50">
-                  Portada highlight
-                </p>
-                <FrameStory className={toneClass(activeCover.tone)}>
-                  <div className="flex h-full flex-col justify-between p-6">
-                    <BrandMark light={!["cream", "yellow"].includes(activeCover.tone)} />
+                <div ref={previewRef}>
+                  <FrameSurface item={editingHighlightItem} aspect="story">
                     <div>
-                      <Editable
-                        value={activeCover.subtitle}
-                        onChange={(subtitle) => updateHighlightCover(activeCover.id, { subtitle })}
-                        className="font-ui text-xs font-bold uppercase tracking-[0.16em] opacity-80"
-                      />
-                      <Editable
-                        value={activeCover.title}
-                        onChange={(title) => updateHighlightCover(activeCover.id, { title })}
-                        multiline
-                        className="mt-3 min-h-[7rem] font-display text-3xl font-bold leading-tight opacity-100"
-                      />
+                      <BrandMark light={isLightText(editingHighlightItem)} />
+                      <p className="mt-4 font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-80">
+                        {editingHighlightItem.eyebrow || editingHighlightItem.subtitle}
+                      </p>
+                      <p className="mt-2 whitespace-pre-line font-display text-2xl font-bold leading-tight">
+                        {editingHighlightItem.title}
+                      </p>
                     </div>
-                    <p className="font-ui text-xs opacity-70">{brandTokens.handle}</p>
-                  </div>
-                </FrameStory>
-                <label className="mt-3 block font-ui text-xs font-bold text-deep/55">
-                  Tono de portada
-                  <select
-                    value={activeCover.tone}
-                    onChange={(event) =>
-                      updateHighlightCover(activeCover.id, { tone: event.target.value })
-                    }
-                    className="mt-1 w-full rounded-xl border border-deep/15 bg-white px-3 py-2 text-sm"
-                  >
-                    {Object.keys(TONE_CLASSES).map((tone) => (
-                      <option key={tone} value={tone}>
-                        {tone}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <div>
+                      {editingHighlightItem.body ? (
+                        <p className="text-sm leading-relaxed opacity-90">{editingHighlightItem.body}</p>
+                      ) : null}
+                      {editingHighlightItem.cta ? (
+                        <p className="mt-3 font-ui text-xs font-bold">{editingHighlightItem.cta}</p>
+                      ) : (
+                        <p className="font-ui text-xs opacity-70">{brandTokens.handle}</p>
+                      )}
+                    </div>
+                  </FrameSurface>
+                </div>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() =>
+                    downloadPng({
+                      item: editingHighlightItem,
+                      aspect: "story",
+                      filename: `${editingHighlightItem.id || "highlight"}.png`,
+                    })
+                  }
+                  className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
+                >
+                  {exporting ? "Exportando…" : "Descargar PNG (Canva / IG)"}
+                </button>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-                {activeSlides.map((slide, index) => (
-                  <div key={slide.id}>
-                    <p className="mb-2 font-ui text-xs font-bold uppercase tracking-wider text-deep/50">
-                      Slide {index + 1}
-                    </p>
-                    <FrameStory className={toneClass(slide.tone)}>
-                      <div className="flex h-full flex-col justify-between p-5">
-                        <div>
-                          <BrandMark light={!["cream", "yellow"].includes(slide.tone)} />
-                          <Editable
-                            value={slide.eyebrow}
-                            onChange={(eyebrow) =>
-                              updateHighlightSlide(activeCover.id, slide.id, { eyebrow })
-                            }
-                            className="mt-4 font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-75"
-                          />
-                          <Editable
-                            value={slide.title}
-                            onChange={(title) =>
-                              updateHighlightSlide(activeCover.id, slide.id, { title })
-                            }
-                            className="mt-2 font-display text-2xl font-bold leading-tight"
-                          />
-                        </div>
-                        <div>
-                          <Editable
-                            value={slide.body}
-                            onChange={(body) =>
-                              updateHighlightSlide(activeCover.id, slide.id, { body })
-                            }
-                            multiline
-                          />
-                          {slide.cta != null ? (
-                            <Editable
-                              value={slide.cta || ""}
-                              onChange={(cta) =>
-                                updateHighlightSlide(activeCover.id, slide.id, { cta })
-                              }
-                              className="mt-3 font-ui text-xs font-bold"
-                            />
-                          ) : null}
-                        </div>
-                      </div>
-                    </FrameStory>
-                    <label className="mt-2 block font-ui text-xs font-bold text-deep/55">
-                      Tono
-                      <select
-                        value={slide.tone}
-                        onChange={(event) =>
-                          updateHighlightSlide(activeCover.id, slide.id, {
-                            tone: event.target.value,
-                          })
-                        }
-                        className="mt-1 w-full rounded-xl border border-deep/15 bg-white px-3 py-2 text-sm"
-                      >
-                        {Object.keys(TONE_CLASSES).map((tone) => (
-                          <option key={tone} value={tone}>
-                            {tone}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                ))}
+              <div className="space-y-4">
+                <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
+                  <p className="font-display text-sm font-bold">Cajas de texto</p>
+                  {editingHighlightKind === "cover" ? (
+                    <>
+                      <Field label="Etiqueta / subtítulo">
+                        <TextBox
+                          value={activeCover.subtitle}
+                          onChange={(subtitle) => patchHighlightItem({ subtitle })}
+                        />
+                      </Field>
+                      <Field label="Título">
+                        <TextBox
+                          value={activeCover.title}
+                          onChange={(title) => patchHighlightItem({ title })}
+                          multiline
+                          rows={3}
+                        />
+                      </Field>
+                      <Field label="Nombre del highlight">
+                        <TextBox
+                          value={activeCover.label}
+                          onChange={(label) => patchHighlightItem({ label })}
+                        />
+                      </Field>
+                    </>
+                  ) : activeSlide ? (
+                    <>
+                      <Field label="Eyebrow">
+                        <TextBox
+                          value={activeSlide.eyebrow}
+                          onChange={(eyebrow) => patchHighlightItem({ eyebrow })}
+                        />
+                      </Field>
+                      <Field label="Título">
+                        <TextBox
+                          value={activeSlide.title}
+                          onChange={(title) => patchHighlightItem({ title })}
+                          multiline
+                          rows={2}
+                        />
+                      </Field>
+                      <Field label="Cuerpo">
+                        <TextBox
+                          value={activeSlide.body}
+                          onChange={(body) => patchHighlightItem({ body })}
+                          multiline
+                          rows={5}
+                        />
+                      </Field>
+                      <Field label="CTA (opcional)">
+                        <TextBox
+                          value={activeSlide.cta || ""}
+                          onChange={(cta) => patchHighlightItem({ cta })}
+                        />
+                      </Field>
+                    </>
+                  ) : null}
+                </div>
+                <BackgroundControls item={editingHighlightItem} onChange={patchHighlightItem} />
               </div>
             </div>
           </section>
         ) : null}
 
-        {section === "posts" ? (
+        {section === "posts" && activePost ? (
           <section className="space-y-6">
             <header>
               <h2 className="font-display text-3xl font-bold">Posts de Instagram</h2>
               <p className="mt-2 max-w-2xl text-deep/70">
-                Plantilla 1:1 + caption editable. Copia el caption cuando lo vayas a publicar.
+                Edita las cajas, cambia fondo a imagen si quieres, descarga PNG 1:1 y copia el
+                caption.
               </p>
             </header>
-
             <div className="flex flex-wrap gap-2">
               {state.feedPosts.map((post) => (
                 <button
@@ -527,149 +798,197 @@ export default function SocialContentStudio() {
                 </button>
               ))}
             </div>
-
-            {activePost ? (
-              <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-                <div>
-                  <FramePost className={toneClass(activePost.tone)}>
-                    <div className="flex h-full flex-col justify-between p-7">
-                      <div>
-                        <BrandMark light={!["cream", "yellow"].includes(activePost.tone)} />
-                        <Editable
-                          value={activePost.eyebrow}
-                          onChange={(eyebrow) => updatePost(activePost.id, { eyebrow })}
-                          className="mt-6 font-ui text-xs font-bold uppercase tracking-[0.16em] opacity-75"
-                        />
-                        <Editable
-                          value={activePost.title}
-                          onChange={(title) => updatePost(activePost.id, { title })}
-                          className="mt-3 font-display text-4xl font-bold leading-none"
-                        />
-                      </div>
-                      <Editable
-                        value={activePost.body}
-                        onChange={(body) => updatePost(activePost.id, { body })}
-                        multiline
-                        className="text-base opacity-100"
-                      />
-                      <p className="font-ui text-xs opacity-70">{brandTokens.handle}</p>
-                    </div>
-                  </FramePost>
-                  <label className="mt-3 block font-ui text-xs font-bold text-deep/55">
-                    Tono
-                    <select
-                      value={activePost.tone}
-                      onChange={(event) => updatePost(activePost.id, { tone: event.target.value })}
-                      className="mt-1 w-full rounded-xl border border-deep/15 bg-white px-3 py-2 text-sm"
-                    >
-                      {Object.keys(TONE_CLASSES).map((tone) => (
-                        <option key={tone} value={tone}>
-                          {tone}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <div className="space-y-4 rounded-[1.5rem] border border-base-300/70 bg-white p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
+              <div>
+                <div ref={section === "posts" ? previewRef : null}>
+                  <FrameSurface item={activePost} aspect="post">
                     <div>
-                      <p className="font-ui text-xs font-bold uppercase tracking-wider text-deep/50">
-                        {activePost.format} · semana {activePost.week} · {activePost.pillar}
+                      <BrandMark light={isLightText(activePost)} />
+                      <p className="mt-6 font-ui text-xs font-bold uppercase tracking-[0.16em] opacity-75">
+                        {activePost.eyebrow}
                       </p>
-                      <p className="font-display text-lg font-bold">{formatDate(activePost.date)}</p>
+                      <p className="mt-3 font-display text-4xl font-bold leading-none">{activePost.title}</p>
                     </div>
+                    <p className="text-base leading-relaxed opacity-90">{activePost.body}</p>
+                    <p className="font-ui text-xs opacity-70">{brandTokens.handle}</p>
+                  </FrameSurface>
+                </div>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() =>
+                    downloadPng({
+                      item: activePost,
+                      aspect: "post",
+                      filename: `${activePost.id}.png`,
+                    })
+                  }
+                  className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
+                >
+                  {exporting ? "Exportando…" : "Descargar PNG (Canva / IG)"}
+                </button>
+              </div>
+              <div className="space-y-4">
+                <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-display text-sm font-bold">Cajas de texto</p>
                     <button
                       type="button"
-                      onClick={() =>
-                        copyText(`${activePost.caption}\n\n${activePost.hashtags}`)
-                      }
-                      className="rounded-full bg-yellow px-4 py-2 font-ui text-sm font-bold text-deep"
+                      onClick={() => copyText(`${activePost.caption}\n\n${activePost.hashtags}`)}
+                      className="rounded-full bg-sky px-3 py-1.5 font-ui text-xs font-bold text-cream"
                     >
                       Copiar caption
                     </button>
                   </div>
-
-                  <label className="block text-sm font-bold text-deep">Caption</label>
-                  <Editable
-                    value={activePost.caption}
-                    onChange={(caption) => updatePost(activePost.id, { caption })}
-                    multiline
-                    panel
-                    className="min-h-[180px]"
-                  />
-
-                  <label className="block text-sm font-bold text-deep">Hashtags</label>
-                  <Editable
-                    value={activePost.hashtags}
-                    onChange={(hashtags) => updatePost(activePost.id, { hashtags })}
-                    multiline
-                    panel
-                    className="min-h-[72px]"
-                  />
-
-                  <label className="block text-sm font-bold text-deep">Nota visual</label>
-                  <Editable
-                    value={activePost.visualNote}
-                    onChange={(visualNote) => updatePost(activePost.id, { visualNote })}
-                    multiline
-                    panel
-                    className="min-h-[72px]"
-                  />
+                  <Field label="Eyebrow">
+                    <TextBox
+                      value={activePost.eyebrow}
+                      onChange={(eyebrow) => updatePost(activePost.id, { eyebrow })}
+                    />
+                  </Field>
+                  <Field label="Título">
+                    <TextBox
+                      value={activePost.title}
+                      onChange={(title) => updatePost(activePost.id, { title })}
+                    />
+                  </Field>
+                  <Field label="Cuerpo en imagen">
+                    <TextBox
+                      value={activePost.body}
+                      onChange={(body) => updatePost(activePost.id, { body })}
+                      multiline
+                      rows={3}
+                    />
+                  </Field>
+                  <Field label="Caption">
+                    <TextBox
+                      value={activePost.caption}
+                      onChange={(caption) => updatePost(activePost.id, { caption })}
+                      multiline
+                      rows={8}
+                    />
+                  </Field>
+                  <Field label="Hashtags">
+                    <TextBox
+                      value={activePost.hashtags}
+                      onChange={(hashtags) => updatePost(activePost.id, { hashtags })}
+                      multiline
+                      rows={2}
+                    />
+                  </Field>
+                  <Field label="Nota visual">
+                    <TextBox
+                      value={activePost.visualNote}
+                      onChange={(visualNote) => updatePost(activePost.id, { visualNote })}
+                      multiline
+                      rows={2}
+                    />
+                  </Field>
                 </div>
+                <BackgroundControls
+                  item={activePost}
+                  onChange={(patch) => updatePost(activePost.id, patch)}
+                />
               </div>
-            ) : null}
+            </div>
           </section>
         ) : null}
 
-        {section === "stories" ? (
+        {section === "stories" && activeStory ? (
           <section className="space-y-6">
             <header>
               <h2 className="font-display text-3xl font-bold">Stories de la semana</h2>
               <p className="mt-2 max-w-2xl text-deep/70">
-                Piezas cortas además de las destacadas. Ideales para recordatorios de entrega y
-                pop-ups.
+                Misma lógica: cajas editables + fondo color/imagen + PNG.
               </p>
             </header>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="flex flex-wrap gap-2">
               {state.weeklyStories.map((story) => (
-                <div key={story.id}>
-                  <p className="mb-2 font-ui text-xs font-bold text-deep/50">
-                    {formatDate(story.date)}
-                  </p>
-                  <FrameStory className={toneClass(story.tone)}>
-                    <div className="flex h-full flex-col justify-between p-5">
-                      <div>
-                        <BrandMark light={!["cream", "yellow"].includes(story.tone)} />
-                        <Editable
-                          value={story.eyebrow}
-                          onChange={(eyebrow) => updateWeeklyStory(story.id, { eyebrow })}
-                          className="mt-4 font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-75"
-                        />
-                        <Editable
-                          value={story.title}
-                          onChange={(title) => updateWeeklyStory(story.id, { title })}
-                          className="mt-2 font-display text-2xl font-bold leading-tight"
-                        />
-                      </div>
-                      <div>
-                        <Editable
-                          value={story.body}
-                          onChange={(body) => updateWeeklyStory(story.id, { body })}
-                          multiline
-                        />
-                        {story.cta != null ? (
-                          <Editable
-                            value={story.cta || ""}
-                            onChange={(cta) => updateWeeklyStory(story.id, { cta })}
-                            className="mt-3 font-ui text-xs font-bold"
-                          />
-                        ) : null}
-                      </div>
-                    </div>
-                  </FrameStory>
-                </div>
+                <button
+                  key={story.id}
+                  type="button"
+                  onClick={() => setActiveStoryId(story.id)}
+                  className={`rounded-full px-3 py-2 font-ui text-xs font-bold ${
+                    activeStoryId === story.id ? "bg-deep text-cream" : "bg-white text-deep"
+                  }`}
+                >
+                  {formatDate(story.date)}
+                </button>
               ))}
+            </div>
+            <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
+              <div>
+                <div ref={section === "stories" ? previewRef : null}>
+                  <FrameSurface item={activeStory} aspect="story">
+                    <div>
+                      <BrandMark light={isLightText(activeStory)} />
+                      <p className="mt-4 font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-75">
+                        {activeStory.eyebrow}
+                      </p>
+                      <p className="mt-2 font-display text-2xl font-bold leading-tight">
+                        {activeStory.title}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-sm leading-relaxed opacity-90">{activeStory.body}</p>
+                      {activeStory.cta ? (
+                        <p className="mt-3 font-ui text-xs font-bold">{activeStory.cta}</p>
+                      ) : null}
+                    </div>
+                  </FrameSurface>
+                </div>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() =>
+                    downloadPng({
+                      item: activeStory,
+                      aspect: "story",
+                      filename: `${activeStory.id}.png`,
+                    })
+                  }
+                  className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
+                >
+                  {exporting ? "Exportando…" : "Descargar PNG (Canva / IG)"}
+                </button>
+              </div>
+              <div className="space-y-4">
+                <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
+                  <p className="font-display text-sm font-bold">Cajas de texto</p>
+                  <Field label="Eyebrow">
+                    <TextBox
+                      value={activeStory.eyebrow}
+                      onChange={(eyebrow) => updateWeeklyStory(activeStory.id, { eyebrow })}
+                    />
+                  </Field>
+                  <Field label="Título">
+                    <TextBox
+                      value={activeStory.title}
+                      onChange={(title) => updateWeeklyStory(activeStory.id, { title })}
+                      multiline
+                      rows={2}
+                    />
+                  </Field>
+                  <Field label="Cuerpo">
+                    <TextBox
+                      value={activeStory.body}
+                      onChange={(body) => updateWeeklyStory(activeStory.id, { body })}
+                      multiline
+                      rows={4}
+                    />
+                  </Field>
+                  <Field label="CTA">
+                    <TextBox
+                      value={activeStory.cta || ""}
+                      onChange={(cta) => updateWeeklyStory(activeStory.id, { cta })}
+                    />
+                  </Field>
+                </div>
+                <BackgroundControls
+                  item={activeStory}
+                  onChange={(patch) => updateWeeklyStory(activeStory.id, patch)}
+                />
+              </div>
             </div>
           </section>
         ) : null}
@@ -679,14 +998,14 @@ export default function SocialContentStudio() {
             <header>
               <h2 className="font-display text-3xl font-bold">TikTok / Reels</h2>
               <p className="mt-2 max-w-2xl text-deep/70">
-                Guiones listos para grabar. Edita hook, beats y caption según el lote de la semana.
+                Guiones editables. En Canva o CapCut usas el texto; no hay frame fijo obligatorio.
               </p>
             </header>
             <div className="grid gap-4 lg:grid-cols-2">
               {state.tiktokScripts.map((item) => (
                 <article
                   key={item.id}
-                  className="rounded-[1.5rem] border border-base-300/70 bg-white p-5"
+                  className="space-y-3 rounded-[1.5rem] border border-base-300/70 bg-white p-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-ui text-xs font-bold uppercase tracking-wider text-deep/50">
@@ -700,48 +1019,104 @@ export default function SocialContentStudio() {
                       Copiar caption
                     </button>
                   </div>
-                  <label className="mt-3 block text-sm font-bold">Hook</label>
-                  <Editable
-                    value={item.hook}
-                    onChange={(hook) => updateTiktok(item.id, { hook })}
-                    multiline
-                    panel
-                    className="min-h-[64px] font-display text-lg font-bold"
-                  />
-                  <label className="mt-3 block text-sm font-bold">Texto en pantalla</label>
-                  <Editable
-                    value={item.onScreenText}
-                    onChange={(onScreenText) => updateTiktok(item.id, { onScreenText })}
-                    multiline
-                    panel
-                    className="min-h-[56px]"
-                  />
-                  <label className="mt-3 block text-sm font-bold">Beats</label>
-                  <Editable
-                    value={(item.beats || []).join("\n")}
-                    onChange={(value) =>
-                      updateTiktok(item.id, {
-                        beats: value
-                          .split("\n")
-                          .map((line) => line.trim())
-                          .filter(Boolean),
-                      })
-                    }
-                    multiline
-                    panel
-                    className="min-h-[120px]"
-                  />
-                  <label className="mt-3 block text-sm font-bold">Caption</label>
-                  <Editable
-                    value={item.caption}
-                    onChange={(caption) => updateTiktok(item.id, { caption })}
-                    multiline
-                    panel
-                    className="min-h-[100px]"
-                  />
+                  <Field label="Hook">
+                    <TextBox
+                      value={item.hook}
+                      onChange={(hook) => updateTiktok(item.id, { hook })}
+                      multiline
+                      rows={2}
+                      className="font-display text-base font-bold"
+                    />
+                  </Field>
+                  <Field label="Texto en pantalla">
+                    <TextBox
+                      value={item.onScreenText}
+                      onChange={(onScreenText) => updateTiktok(item.id, { onScreenText })}
+                      multiline
+                      rows={2}
+                    />
+                  </Field>
+                  <Field label="Beats (uno por línea)">
+                    <TextBox
+                      value={(item.beats || []).join("\n")}
+                      onChange={(value) =>
+                        updateTiktok(item.id, {
+                          beats: value
+                            .split("\n")
+                            .map((line) => line.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      multiline
+                      rows={5}
+                    />
+                  </Field>
+                  <Field label="Caption">
+                    <TextBox
+                      value={item.caption}
+                      onChange={(caption) => updateTiktok(item.id, { caption })}
+                      multiline
+                      rows={4}
+                    />
+                  </Field>
                 </article>
               ))}
             </div>
+          </section>
+        ) : null}
+
+        {section === "canva" ? (
+          <section className="space-y-5">
+            <header>
+              <h2 className="font-display text-3xl font-bold">JSON y Canva</h2>
+              <p className="mt-2 max-w-2xl text-deep/70">
+                Canva no abre este JSON. El archivo es un respaldo del studio para seguir editando
+                aquí.
+              </p>
+            </header>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <article className="rounded-[1.5rem] border border-base-300/70 bg-white p-5">
+                <p className="font-display text-lg font-bold">Qué hacer con el JSON</p>
+                <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-deep/80">
+                  <li>Guárdalo como respaldo de tus textos y ajustes.</li>
+                  <li>
+                    Para volver a cargar: botón <strong>Importar JSON</strong> en este studio.
+                  </li>
+                  <li>No lo subas a Canva: no es una plantilla de Canva.</li>
+                </ol>
+              </article>
+              <article className="rounded-[1.5rem] border border-base-300/70 bg-white p-5">
+                <p className="font-display text-lg font-bold">Cómo editarlo en Canva</p>
+                <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-deep/80">
+                  <li>
+                    En el studio: edita cajas + fondo → <strong>Descargar PNG</strong>.
+                  </li>
+                  <li>
+                    Canva → Crear diseño → tamaño personalizado: stories <strong>1080×1920</strong>,
+                    posts <strong>1080×1080</strong>.
+                  </li>
+                  <li>Sube el PNG (como fondo o elemento) y ajusta tipografía/fotos.</li>
+                  <li>
+                    Pega el caption con <strong>Copiar caption</strong> al publicar en IG/TikTok.
+                  </li>
+                  <li>
+                    Tip: crea un Brand Kit en Canva con {brandTokens.cream}, {brandTokens.sky},{" "}
+                    {brandTokens.deep}, {brandTokens.yellow}, {brandTokens.orange},{" "}
+                    {brandTokens.coral}.
+                  </li>
+                </ol>
+              </article>
+            </div>
+
+            <article className="rounded-[1.5rem] bg-deep p-5 text-cream">
+              <p className="font-display text-lg font-bold">Flujo recomendado</p>
+              <p className="mt-2 text-sm leading-relaxed text-cream/85">
+                Studio (copy + composición) → PNG → Canva (retoque final / brand kit / animación) →
+                publicar. El JSON solo cierra el círculo si cambias de computadora y quieres
+                recuperar ediciones.
+              </p>
+            </article>
           </section>
         ) : null}
 
@@ -749,12 +1124,7 @@ export default function SocialContentStudio() {
           <section className="space-y-6">
             <header>
               <h2 className="font-display text-3xl font-bold">Lineamientos usados</h2>
-              <p className="mt-2 max-w-2xl text-deep/70">
-                Tomados de los tokens del Brandbook ya integrados en el sitio. Si el PDF de iCloud
-                tiene reglas extra, las podemos sumar en una siguiente pasada.
-              </p>
             </header>
-
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {Object.entries(brandTokens)
                 .filter(([, value]) => typeof value === "string" && value.startsWith("#"))
@@ -766,35 +1136,20 @@ export default function SocialContentStudio() {
                   </div>
                 ))}
             </div>
-
-            <div className="rounded-[1.5rem] border border-base-300/70 bg-white p-5">
-              <p className="font-display text-lg font-bold">Tipografía</p>
-              <ul className="mt-3 space-y-2 text-sm text-deep/75">
-                <li>
-                  <span className="font-brand text-base">Basique</span> — solo logotipo THE GOOD CO.
-                </li>
-                <li>
-                  <span className="font-display text-base font-bold">Pally</span> — títulos y números.
-                </li>
-                <li>
-                  <span className="font-ui text-base font-bold">Bahnschrift</span> — UI, botones y
-                  etiquetas.
-                </li>
-              </ul>
-              <p className="mt-4 font-display text-xl font-bold">{brandTokens.claim}</p>
-              <p className="font-display text-lg font-bold text-sky">{brandTokens.tagline}</p>
-              <p className="mt-2 text-sm text-deep/60">
-                Contacto en piezas: {brandTokens.whatsapp} · {brandTokens.handle} ·{" "}
-                {brandTokens.city}
+            <div className="rounded-[1.5rem] border border-base-300/70 bg-white p-5 text-sm text-deep/75">
+              <p>
+                <span className="font-brand text-base text-deep">Basique</span> — logo ·{" "}
+                <span className="font-display font-bold">Pally</span> — títulos ·{" "}
+                <span className="font-ui font-bold">Bahnschrift</span> — UI
               </p>
+              <p className="mt-3 font-display text-xl font-bold text-deep">{brandTokens.claim}</p>
+              <p className="font-display text-lg font-bold text-sky">{brandTokens.tagline}</p>
             </div>
           </section>
         ) : null}
       </main>
+
+      <div ref={exportHostRef} className="pointer-events-none fixed -left-[10000px] top-0" aria-hidden />
     </div>
   )
-}
-
-function highlightDefaultId() {
-  return "highlight-compra"
 }
