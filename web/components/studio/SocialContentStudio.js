@@ -292,9 +292,11 @@ export default function SocialContentStudio() {
 
   useEffect(() => {
     if (!state || !activeHighlight) return
+    // null = Portada seleccionada a propósito; no forzar un slide.
+    if (activeSlideId == null) return
     const slides = state.highlightStories[activeHighlight] || []
     if (!slides.find((slide) => slide.id === activeSlideId)) {
-      setActiveSlideId(slides[0]?.id || null)
+      setActiveSlideId(null)
     }
   }, [state, activeHighlight, activeSlideId])
 
