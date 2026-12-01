@@ -505,8 +505,11 @@ export default function SocialContentStudio() {
   const activeCover =
     state.highlightCovers.find((item) => item.id === activeHighlight) || state.highlightCovers[0]
   const activeSlides = state.highlightStories[activeCover?.id] || []
+  // activeSlideId null = Portada; no caer al primer slide.
   const activeSlide =
-    activeSlides.find((slide) => slide.id === activeSlideId) || activeSlides[0] || null
+    activeSlideId == null
+      ? null
+      : activeSlides.find((slide) => slide.id === activeSlideId) || null
   const editingHighlightItem = activeSlide || activeCover
   const editingHighlightKind = activeSlide ? "slide" : "cover"
   const activePost = state.feedPosts.find((post) => post.id === activePostId) || state.feedPosts[0]
