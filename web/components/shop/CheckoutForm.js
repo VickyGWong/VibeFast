@@ -67,7 +67,7 @@ export default function CheckoutForm() {
   const [selectedDate, setSelectedDate] = useState("")
   const [slotId, setSlotId] = useState("")
   const [checkoutChannel, setCheckoutChannel] = useState(null) // 'page' | 'whatsapp'
-  const [paymentMethod, setPaymentMethod] = useState("transfer")
+  const [paymentMethod, setPaymentMethod] = useState(PAGE_PAYMENT_METHODS[0]?.id || "")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState("")
 
@@ -447,7 +447,7 @@ export default function CheckoutForm() {
               >
                 <span className="font-display block text-lg font-bold text-deep">En la página</span>
                 <span className="mt-1 block text-sm text-deep/70">
-                  Paga por SPEI, Oxxo o al recibir, sin salir del sitio.
+                  Agenda tu horario y paga sin salir del sitio.
                 </span>
               </button>
               <button

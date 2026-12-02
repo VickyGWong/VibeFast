@@ -9,6 +9,7 @@ export const PAYMENT_METHODS = [
     shortLabel: "SPEI",
     description: "Paga desde tu banco con CLABE. Usa tu número de pedido como concepto.",
     status: "awaiting_transfer",
+    enabled: /^\d{18}$/.test(config.checkout.bankTransfer?.clabe || ""),
   },
   {
     id: /** @type {PaymentMethodId} */ ("oxxo"),
@@ -16,7 +17,7 @@ export const PAYMENT_METHODS = [
     shortLabel: "Oxxo",
     description: "Generamos una referencia para pagar en tienda. Se confirma al reflejar el pago.",
     status: "awaiting_oxxo",
-    enabled: config.checkout.oxxo?.enabled !== false,
+    enabled: config.checkout.oxxo?.enabled === true,
   },
   {
     id: /** @type {PaymentMethodId} */ ("on_delivery"),

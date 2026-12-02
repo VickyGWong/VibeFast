@@ -87,14 +87,16 @@ const config = {
       address: "Chihuahua, Chih. · CP 31216 (te confirmamos la ubicación exacta al agendar)",
       notes: "Lleva tu número de pedido. El producto va refrigerado.",
     },
+    // SPEI solo se ofrece si hay una CLABE real (18 dígitos) en NEXT_PUBLIC_CHECKOUT_CLABE.
     bankTransfer: {
-      bank: "BBVA",
-      holder: "The Good Co.",
-      clabe: "012180001234567890",
+      bank: process.env.NEXT_PUBLIC_CHECKOUT_BANK || "",
+      holder: process.env.NEXT_PUBLIC_CHECKOUT_HOLDER || "The Good Co.",
+      clabe: process.env.NEXT_PUBLIC_CHECKOUT_CLABE || "",
       conceptHint: "Usa tu número de pedido como concepto",
     },
+    // Oxxo requiere un procesador de pagos que genere referencias reales; apagado hasta integrarlo.
     oxxo: {
-      enabled: true,
+      enabled: false,
       instructions:
         "Te generamos una referencia para pagar en Oxxo. El pedido se prepara al confirmar el pago (hasta 24–48 h hábiles).",
     },

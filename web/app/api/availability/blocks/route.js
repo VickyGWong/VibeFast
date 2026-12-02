@@ -2,7 +2,9 @@ import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { listBlockedSlots, setSlotBlocked } from "@/lib/checkout/store"
 
-const ADMIN_PIN = process.env.CHECKOUT_ADMIN_PIN || "thegoodco"
+// En producción el panel queda deshabilitado hasta definir CHECKOUT_ADMIN_PIN.
+const ADMIN_PIN =
+  process.env.CHECKOUT_ADMIN_PIN || (process.env.NODE_ENV === "production" ? "" : "thegoodco")
 
 export const runtime = "nodejs"
 
@@ -29,7 +31,7 @@ export async function POST(request) {
 
     if (action === "login") {
       const pin = String(body?.pin || "")
-      if (pin !== ADMIN_PIN) {
+      if (!ADMIN_PIN || pin !== ADMIN_PIN) {
         return NextResponse.json({ ok: false, error: "PIN incorrecto." }, { status: 401 })
       }
       const response = NextResponse.json({ ok: true, authed: true })
