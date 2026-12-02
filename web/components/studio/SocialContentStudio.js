@@ -3,6 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { renderStudioPng } from "@/components/studio/renderStudioPng"
 import {
+  COLOR_OPTIONS,
+  FONT_OPTIONS,
+  FONT_STACKS,
+  TONE_HEX,
+  buildDefaultLayers,
+  createImageLayer,
+  createTextLayer,
+  isLightText,
+  layerSummary,
+  newLayerId,
+  resolveLayerColor,
+} from "@/components/studio/studioLayers"
+import {
   brandTokens,
   getDefaultStudioState,
   imagePresets,
@@ -12,47 +25,6 @@ import {
 } from "@/data/social-content-month"
 
 const STORAGE_KEY = "tgc-social-studio-2026-12-v3"
-
-const BRAND_POSITIONS = [
-  { id: "top-left", label: "Arriba izq." },
-  { id: "top-center", label: "Arriba centro" },
-  { id: "top-right", label: "Arriba der." },
-  { id: "bottom-left", label: "Abajo izq." },
-  { id: "bottom-center", label: "Abajo centro" },
-  { id: "bottom-right", label: "Abajo der." },
-]
-
-const BRAND_POSITION_CLASS = {
-  "top-left": "top-0 left-0 items-start text-left",
-  "top-center": "top-0 left-0 right-0 items-center text-center",
-  "top-right": "top-0 right-0 items-end text-right",
-  "bottom-left": "bottom-0 left-0 items-start text-left",
-  "bottom-center": "bottom-0 left-0 right-0 items-center text-center",
-  "bottom-right": "bottom-0 right-0 items-end text-right",
-}
-
-const BRAND_TEXT_SIZE = {
-  sm: "text-[11px]",
-  md: "text-sm",
-  lg: "text-base",
-}
-
-const BRAND_LOGO_SIZE = {
-  sm: "h-6",
-  md: "h-9",
-  lg: "h-12",
-}
-
-const TONE_HEX = {
-  cream: brandTokens.cream,
-  sky: brandTokens.sky,
-  deep: brandTokens.deep,
-  yellow: brandTokens.yellow,
-  orange: brandTokens.orange,
-  coral: brandTokens.coral,
-}
-
-const LIGHT_TEXT_TONES = new Set(["sky", "deep", "orange", "coral"])
 
 const SECTIONS = [
   { id: "calendario", label: "Calendario" },
@@ -64,13 +36,6 @@ const SECTIONS = [
   { id: "brand", label: "Brandbook" },
 ]
 
-function isLightText(item) {
-  if (item.backgroundMode === "image") {
-    return item.textOnImage !== "dark"
-  }
-  return LIGHT_TEXT_TONES.has(item.tone)
-}
-
 function formatDate(iso) {
   if (!iso) return ""
   const date = new Date(`${iso}T12:00:00`)
@@ -79,6 +44,15 @@ function formatDate(iso) {
     day: "numeric",
     month: "short",
   })
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value))
+}
+
+function round(value, digits = 2) {
+  const factor = 10 ** digits
+  return Math.round(value * factor) / factor
 }
 
 function Field({ label, children }) {
@@ -115,235 +89,181 @@ function TextBox({ value, onChange, multiline = false, rows = 3, className = "" 
   )
 }
 
-function BrandMarkLayer({ item, light = false }) {
-  if (item.brandVisible === false) return null
-
-  const position = item.brandPosition || "top-left"
-  const size = item.brandSize || "sm"
-  const kind = item.brandKind || "text"
-  const pad = "p-5"
-
+function SelectBox({ value, onChange, children }) {
   return (
-    <div
-      className={`pointer-events-none absolute z-20 flex ${pad} ${BRAND_POSITION_CLASS[position] || BRAND_POSITION_CLASS["top-left"]}`}
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm text-deep"
     >
-      {kind === "logo" && item.brandLogoSrc ? (
-        <img
-          src={item.brandLogoSrc}
-          alt={item.brandText || brandTokens.logoText}
-          className={`${BRAND_LOGO_SIZE[size] || BRAND_LOGO_SIZE.sm} w-auto max-w-[70%] object-contain`}
-        />
-      ) : (
-        <p
-          className={`font-brand tracking-tight ${BRAND_TEXT_SIZE[size] || BRAND_TEXT_SIZE.sm} ${
-            light ? "text-cream/90" : "text-deep/80"
-          }`}
-        >
-          {item.brandText || brandTokens.logoText}
-        </p>
-      )}
-    </div>
+      {children}
+    </select>
   )
 }
 
-function FrameSurface({ item, aspect = "story", exportMode = false, children, frameRef }) {
-  const light = isLightText(item)
+function RangeField({ label, value, min, max, step = 1, onChange, suffix = "" }) {
+  return (
+    <label className="block space-y-1">
+      <span className="flex items-center justify-between font-ui text-xs font-bold uppercase tracking-wider text-deep/55">
+        <span>{label}</span>
+        <span className="normal-case tracking-normal text-deep/70">
+          {round(Number(value), 2)}
+          {suffix}
+        </span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="w-full accent-sky"
+      />
+    </label>
+  )
+}
+
+function backgroundStyleFor(item) {
+  if (item.backgroundMode === "image" && item.backgroundImage) {
+    return {
+      backgroundImage: `url(${item.backgroundImage})`,
+      backgroundSize: "cover",
+      backgroundPosition: "center",
+      backgroundColor: TONE_HEX[item.tone] || TONE_HEX.cream,
+    }
+  }
+  return { backgroundColor: TONE_HEX[item.tone] || TONE_HEX.cream }
+}
+
+function LayerFrame({ item, aspect, selectedId, onSelect, onLayerChange }) {
+  const frameRef = useRef(null)
+  const dragRef = useRef(null)
   const isStory = aspect === "story"
-  const sizeClass = exportMode
-    ? isStory
-      ? "h-[1920px] w-[1080px]"
-      : "h-[1080px] w-[1080px]"
-    : isStory
-      ? "aspect-[9/16] w-full max-w-[280px]"
-      : "aspect-square w-full max-w-[360px]"
+  const light = isLightText(item)
 
-  const padClass = exportMode ? (isStory ? "p-16" : "p-20") : isStory ? "p-5" : "p-7"
-  const radiusClass = exportMode ? "rounded-none" : isStory ? "rounded-[1.75rem]" : "rounded-[1.5rem]"
-  const brandPosition = item.brandPosition || "top-left"
-  const brandVisible = item.brandVisible !== false
-  const brandReserveTop = brandVisible && brandPosition.startsWith("top")
-  const brandReserveBottom = brandVisible && brandPosition.startsWith("bottom")
+  function begin(event, layer, mode) {
+    event.stopPropagation()
+    event.preventDefault()
+    onSelect(layer.id)
+    const rect = frameRef.current?.getBoundingClientRect()
+    if (!rect) return
+    dragRef.current = {
+      id: layer.id,
+      mode,
+      startX: event.clientX,
+      startY: event.clientY,
+      x: Number(layer.x),
+      y: Number(layer.y),
+      w: Number(layer.w),
+      width: rect.width,
+      height: rect.height,
+    }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
 
-  const backgroundStyle =
-    item.backgroundMode === "image" && item.backgroundImage
-      ? {
-          backgroundImage: `url(${item.backgroundImage})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundColor: TONE_HEX[item.tone] || TONE_HEX.cream,
-        }
-      : {
-          backgroundColor: TONE_HEX[item.tone] || TONE_HEX.cream,
-        }
+  function move(event) {
+    const drag = dragRef.current
+    if (!drag) return
+    const dx = ((event.clientX - drag.startX) / drag.width) * 100
+    const dy = ((event.clientY - drag.startY) / drag.height) * 100
+    if (drag.mode === "resize") {
+      onLayerChange(drag.id, { w: round(clamp(drag.w + dx, 5, 100), 1) })
+    } else {
+      onLayerChange(drag.id, {
+        x: round(clamp(drag.x + dx, -20, 100), 1),
+        y: round(clamp(drag.y + dy, -10, 110), 1),
+      })
+    }
+  }
+
+  function end(event) {
+    dragRef.current = null
+    event.currentTarget.releasePointerCapture?.(event.pointerId)
+  }
 
   return (
     <div
       ref={frameRef}
-      className={`relative mx-auto overflow-hidden border border-deep/10 ${radiusClass} ${sizeClass} ${
-        light ? "text-cream" : "text-deep"
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) onSelect(null)
+      }}
+      className={`relative mx-auto w-full select-none overflow-hidden rounded-[1.5rem] border border-deep/10 ${
+        isStory ? "aspect-[9/16] max-w-[300px]" : "aspect-square max-w-[400px]"
       }`}
-      style={backgroundStyle}
+      style={{ ...backgroundStyleFor(item), containerType: "inline-size" }}
     >
       {item.backgroundMode === "image" && item.backgroundImage && item.overlay !== false ? (
         <div
-          className={`absolute inset-0 ${light ? "bg-deep/55" : "bg-cream/55"}`}
+          className={`pointer-events-none absolute inset-0 ${light ? "bg-deep/55" : "bg-cream/55"}`}
           aria-hidden
         />
       ) : null}
-      <BrandMarkLayer item={item} light={light} />
-      <div
-        className={`relative z-10 flex h-full flex-col justify-between ${padClass} ${
-          brandReserveTop ? "pt-12" : ""
-        } ${brandReserveBottom ? "pb-12" : ""}`}
-      >
-        {children}
-      </div>
-    </div>
-  )
-}
 
-function BrandControls({ item, onChange }) {
-  function readLogoFile(file) {
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      onChange({
-        brandVisible: true,
-        brandKind: "logo",
-        brandLogoSrc: String(reader.result || ""),
-      })
-    }
-    reader.readAsDataURL(file)
-  }
+      {(item.layers || []).map((layer) => {
+        const selected = layer.id === selectedId
+        const wrapperStyle = {
+          left: `${layer.x}%`,
+          top: `${layer.y}%`,
+          width: `${layer.w}%`,
+          transform: layer.anchor === "bottom" ? "translateY(-100%)" : undefined,
+          opacity: layer.opacity ?? 1,
+          outline: selected ? "2px dashed #FFFFFF" : undefined,
+          boxShadow: selected ? "0 0 0 1px #1B4268" : undefined,
+        }
 
-  return (
-    <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
-      <p className="font-display text-sm font-bold">Marca / logo</p>
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => onChange({ brandVisible: true, brandKind: "text" })}
-          className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
-            item.brandVisible !== false && item.brandKind !== "logo"
-              ? "bg-deep text-cream"
-              : "bg-cream text-deep"
-          }`}
-        >
-          Texto
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            onChange({
-              brandVisible: true,
-              brandKind: "logo",
-              brandLogoSrc: item.brandLogoSrc || logoPresets[0].src,
-            })
-          }
-          className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
-            item.brandVisible !== false && item.brandKind === "logo"
-              ? "bg-deep text-cream"
-              : "bg-cream text-deep"
-          }`}
-        >
-          Logo imagen
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange({ brandVisible: false })}
-          className={`rounded-full px-3 py-1.5 font-ui text-xs font-bold ${
-            item.brandVisible === false ? "bg-deep text-cream" : "bg-cream text-deep"
-          }`}
-        >
-          Ocultar
-        </button>
-      </div>
-
-      {item.brandVisible !== false && item.brandKind !== "logo" ? (
-        <Field label="Texto de marca">
-          <TextBox
-            value={item.brandText || brandTokens.logoText}
-            onChange={(brandText) => onChange({ brandText, brandKind: "text", brandVisible: true })}
-            className="font-brand"
-          />
-        </Field>
-      ) : null}
-
-      {item.brandVisible !== false && item.brandKind === "logo" ? (
-        <>
-          <Field label="Preset de logo">
-            <select
-              value={
-                logoPresets.some((preset) => preset.src === item.brandLogoSrc)
-                  ? item.brandLogoSrc
-                  : ""
-              }
-              onChange={(event) =>
-                onChange({
-                  brandVisible: true,
-                  brandKind: "logo",
-                  brandLogoSrc: event.target.value,
-                })
-              }
-              className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
-            >
-              <option value="">Elegir…</option>
-              {logoPresets.map((preset) => (
-                <option key={preset.src} value={preset.src}>
-                  {preset.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="URL / ruta del logo">
-            <TextBox
-              value={item.brandLogoSrc?.startsWith("data:") ? "" : item.brandLogoSrc || ""}
-              onChange={(brandLogoSrc) =>
-                onChange({ brandVisible: true, brandKind: "logo", brandLogoSrc })
-              }
-            />
-          </Field>
-          <Field label="Subir logo">
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(event) => readLogoFile(event.target.files?.[0])}
-              className="block w-full text-xs"
-            />
-          </Field>
-        </>
-      ) : null}
-
-      {item.brandVisible !== false ? (
-        <>
-          <Field label="Posición">
-            <select
-              value={item.brandPosition || "top-left"}
-              onChange={(event) => onChange({ brandPosition: event.target.value })}
-              className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
-            >
-              {BRAND_POSITIONS.map((position) => (
-                <option key={position.id} value={position.id}>
-                  {position.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Tamaño">
-            <select
-              value={item.brandSize || "sm"}
-              onChange={(event) => onChange({ brandSize: event.target.value })}
-              className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
-            >
-              <option value="sm">Chico</option>
-              <option value="md">Mediano</option>
-              <option value="lg">Grande</option>
-            </select>
-          </Field>
-        </>
-      ) : (
-        <p className="text-xs text-deep/55">La marca está oculta en esta pieza.</p>
-      )}
+        return (
+          <div
+            key={layer.id}
+            role="button"
+            tabIndex={-1}
+            aria-label={`Mover ${layerSummary(layer)}`}
+            onPointerDown={(event) => begin(event, layer, "move")}
+            onPointerMove={move}
+            onPointerUp={end}
+            onPointerCancel={end}
+            className="absolute cursor-move touch-none hover:outline hover:outline-1 hover:outline-dashed hover:outline-white/80"
+            style={wrapperStyle}
+          >
+            {layer.type === "image" ? (
+              <img
+                src={layer.src}
+                alt={layer.label || "Imagen"}
+                draggable={false}
+                className="pointer-events-none block h-auto w-full"
+              />
+            ) : (
+              <div
+                className="pointer-events-none"
+                style={{
+                  fontFamily: FONT_STACKS[layer.font] || FONT_STACKS.display,
+                  fontWeight: layer.weight,
+                  fontSize: `${Number(layer.size) / 10.8}cqw`,
+                  lineHeight: layer.lineHeight,
+                  letterSpacing: `${layer.tracking || 0}em`,
+                  textAlign: layer.align,
+                  textTransform: layer.upper ? "uppercase" : "none",
+                  color: resolveLayerColor(layer, item),
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {layer.text || "\u00a0"}
+              </div>
+            )}
+            {selected ? (
+              <span
+                role="separator"
+                aria-label="Cambiar ancho"
+                onPointerDown={(event) => begin(event, layer, "resize")}
+                onPointerMove={move}
+                onPointerUp={end}
+                onPointerCancel={end}
+                className="absolute -right-2 top-1/2 size-4 -translate-y-1/2 cursor-ew-resize touch-none rounded-full border-2 border-deep bg-yellow"
+              />
+            ) : null}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -391,31 +311,23 @@ function BackgroundControls({ item, onChange }) {
       </div>
 
       <Field label="Tono / color de marca">
-        <select
-          value={item.tone}
-          onChange={(event) => onChange({ tone: event.target.value })}
-          className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
-        >
+        <SelectBox value={item.tone} onChange={(tone) => onChange({ tone })}>
           {Object.keys(TONE_HEX).map((tone) => (
             <option key={tone} value={tone}>
               {tone}
             </option>
           ))}
-        </select>
+        </SelectBox>
       </Field>
 
       {item.backgroundMode === "image" ? (
         <>
           <Field label="Preset del banco de fotos">
-            <select
+            <SelectBox
               value={imagePresets.some((preset) => preset.src === item.backgroundImage) ? item.backgroundImage : ""}
-              onChange={(event) =>
-                onChange({
-                  backgroundMode: "image",
-                  backgroundImage: event.target.value,
-                })
+              onChange={(backgroundImage) =>
+                onChange({ backgroundMode: "image", backgroundImage })
               }
-              className="w-full rounded-xl border border-deep/15 bg-cream px-3 py-2 text-sm"
             >
               <option value="">Elegir…</option>
               {imagePresets.map((preset) => (
@@ -423,7 +335,7 @@ function BackgroundControls({ item, onChange }) {
                   {preset.label}
                 </option>
               ))}
-            </select>
+            </SelectBox>
           </Field>
           <Field label="URL de imagen (o ruta /images/…)">
             <TextBox
@@ -462,14 +374,488 @@ function BackgroundControls({ item, onChange }) {
               </select>
             </label>
           </div>
-          <p className="text-xs text-deep/55">
-            Si subes un archivo grande, puede no caber en el guardado local; descarga PNG o JSON
-            después de ajustar.
-          </p>
         </>
       ) : null}
     </div>
   )
+}
+
+/**
+ * Vista previa con capas arrastrables + panel de capas (agregar, quitar, editar)
+ * + fondo + botón de PNG. `children` se renderiza entre el panel de capas y el fondo.
+ */
+function PieceEditor({ item, kind, aspect, onItemChange, onExport, exporting, children }) {
+  const [selectedId, setSelectedId] = useState(null)
+  const layers = useMemo(() => item.layers || [], [item.layers])
+  const selected = layers.find((layer) => layer.id === selectedId) || null
+
+  useEffect(() => {
+    setSelectedId(null)
+  }, [item.id])
+
+  function commit(nextLayers, extra = {}) {
+    onItemChange({ layers: nextLayers, ...extra })
+  }
+
+  function updateLayer(id, patch) {
+    const target = layers.find((layer) => layer.id === id)
+    if (!target) return
+    const extra = {}
+    if (patch.text !== undefined && target.bind) extra[target.bind] = patch.text
+    commit(
+      layers.map((layer) => (layer.id === id ? { ...layer, ...patch } : layer)),
+      extra
+    )
+  }
+
+  function addText() {
+    const layer = createTextLayer({
+      label: "Texto",
+      text: "Nuevo texto",
+      x: 10,
+      y: aspect === "story" ? 40 : 45,
+      w: 80,
+    })
+    commit([...layers, layer])
+    setSelectedId(layer.id)
+  }
+
+  function addImage() {
+    const layer = createImageLayer({ x: 30, y: aspect === "story" ? 40 : 45, w: 40 })
+    commit([...layers, layer])
+    setSelectedId(layer.id)
+  }
+
+  function removeLayer(id) {
+    commit(layers.filter((layer) => layer.id !== id))
+    if (selectedId === id) setSelectedId(null)
+  }
+
+  function duplicateLayer(id) {
+    const source = layers.find((layer) => layer.id === id)
+    if (!source) return
+    const copy = {
+      ...source,
+      id: newLayerId(source.type === "image" ? "img" : "txt"),
+      bind: null,
+      x: round(clamp(Number(source.x) + 3, -20, 100), 1),
+      y: round(clamp(Number(source.y) + 3, -10, 110), 1),
+    }
+    commit([...layers, copy])
+    setSelectedId(copy.id)
+  }
+
+  function resetLayers() {
+    commit(buildDefaultLayers({ ...item, layers: undefined }, kind))
+    setSelectedId(null)
+  }
+
+  function moveInOrder(id, direction) {
+    const index = layers.findIndex((layer) => layer.id === id)
+    const target = index + direction
+    if (index < 0 || target < 0 || target >= layers.length) return
+    const next = [...layers]
+    ;[next[index], next[target]] = [next[target], next[index]]
+    commit(next)
+  }
+
+  function readLayerImage(file) {
+    if (!file || !selected) return
+    const reader = new FileReader()
+    reader.onload = () => updateLayer(selected.id, { src: String(reader.result || "") })
+    reader.readAsDataURL(file)
+  }
+
+  useEffect(() => {
+    function onKey(event) {
+      if (!selected) return
+      const target = event.target
+      const tag = target?.tagName
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault()
+        removeLayer(selected.id)
+        return
+      }
+      const step = event.shiftKey ? 2 : 0.5
+      const moves = {
+        ArrowLeft: { x: -step },
+        ArrowRight: { x: step },
+        ArrowUp: { y: -step },
+        ArrowDown: { y: step },
+      }
+      const delta = moves[event.key]
+      if (!delta) return
+      event.preventDefault()
+      updateLayer(selected.id, {
+        x: round(Number(selected.x) + (delta.x || 0), 1),
+        y: round(Number(selected.y) + (delta.y || 0), 1),
+      })
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  })
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
+      <div>
+        <LayerFrame
+          item={item}
+          aspect={aspect}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onLayerChange={updateLayer}
+        />
+        <p className="mt-2 text-center text-xs text-deep/55">
+          Arrastra cualquier elemento para moverlo · punto amarillo = ancho · flechas para ajustar ·
+          Supr para borrar
+        </p>
+        <button
+          type="button"
+          disabled={exporting}
+          onClick={onExport}
+          className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
+        >
+          {exporting ? "Exportando…" : "Descargar PNG (Canva / IG)"}
+        </button>
+      </div>
+
+      <div className="space-y-4">
+        <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-display text-sm font-bold">Capas (texto, @ y logos)</p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={addText}
+                className="rounded-full bg-sky px-3 py-1.5 font-ui text-xs font-bold text-cream"
+              >
+                + Texto
+              </button>
+              <button
+                type="button"
+                onClick={addImage}
+                className="rounded-full bg-deep px-3 py-1.5 font-ui text-xs font-bold text-cream"
+              >
+                + Logo / imagen
+              </button>
+            </div>
+          </div>
+
+          {layers.length ? (
+            <ul className="space-y-1">
+              {layers.map((layer, index) => (
+                <li
+                  key={layer.id}
+                  className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 ${
+                    layer.id === selectedId
+                      ? "border-sky bg-sky/10"
+                      : "border-base-300/70 bg-cream/60"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(layer.id)}
+                    className="min-w-0 flex-1 truncate text-left text-sm text-deep"
+                  >
+                    <span className="mr-2 font-ui text-[10px] font-bold uppercase tracking-wider text-deep/45">
+                      {layer.type === "image" ? "Img" : "Txt"}
+                    </span>
+                    {layerSummary(layer)}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Subir capa"
+                    disabled={index === layers.length - 1}
+                    onClick={() => moveInOrder(layer.id, 1)}
+                    className="rounded-full px-2 py-1 font-ui text-xs font-bold text-deep/70 hover:bg-white disabled:opacity-30"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Bajar capa"
+                    disabled={index === 0}
+                    onClick={() => moveInOrder(layer.id, -1)}
+                    className="rounded-full px-2 py-1 font-ui text-xs font-bold text-deep/70 hover:bg-white disabled:opacity-30"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeLayer(layer.id)}
+                    className="rounded-full bg-coral/10 px-2 py-1 font-ui text-xs font-bold text-coral hover:bg-coral/20"
+                  >
+                    Quitar
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-deep/60">
+              No hay capas. Usa «+ Texto» o «+ Logo / imagen» para empezar.
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={resetLayers}
+            className="font-ui text-xs font-bold text-deep/55 underline underline-offset-2"
+          >
+            Restablecer capas originales de esta pieza
+          </button>
+        </div>
+
+        {selected ? (
+          <div className="space-y-3 rounded-[1.25rem] border border-sky/40 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-display text-sm font-bold">
+                {selected.type === "image" ? "Logo / imagen" : "Texto"} seleccionado
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => duplicateLayer(selected.id)}
+                  className="rounded-full bg-cream px-3 py-1.5 font-ui text-xs font-bold text-deep"
+                >
+                  Duplicar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeLayer(selected.id)}
+                  className="rounded-full bg-coral px-3 py-1.5 font-ui text-xs font-bold text-cream"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </div>
+
+            {selected.type === "text" ? (
+              <>
+                <Field label="Texto">
+                  <TextBox
+                    value={selected.text}
+                    onChange={(text) => updateLayer(selected.id, { text })}
+                    multiline
+                    rows={4}
+                  />
+                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Fuente">
+                    <SelectBox
+                      value={selected.font}
+                      onChange={(font) => updateLayer(selected.id, { font })}
+                    >
+                      {FONT_OPTIONS.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </SelectBox>
+                  </Field>
+                  <Field label="Grosor">
+                    <SelectBox
+                      value={String(selected.weight)}
+                      onChange={(weight) => updateLayer(selected.id, { weight: Number(weight) })}
+                    >
+                      <option value="400">Normal</option>
+                      <option value="500">Medio</option>
+                      <option value="700">Negrita</option>
+                    </SelectBox>
+                  </Field>
+                  <Field label="Color">
+                    <SelectBox
+                      value={selected.color || "auto"}
+                      onChange={(color) => updateLayer(selected.id, { color })}
+                    >
+                      {COLOR_OPTIONS.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </SelectBox>
+                  </Field>
+                  <Field label="Alineación">
+                    <SelectBox
+                      value={selected.align}
+                      onChange={(align) => updateLayer(selected.id, { align })}
+                    >
+                      <option value="left">Izquierda</option>
+                      <option value="center">Centro</option>
+                      <option value="right">Derecha</option>
+                    </SelectBox>
+                  </Field>
+                </div>
+                <RangeField
+                  label="Tamaño de letra"
+                  value={selected.size}
+                  min={16}
+                  max={260}
+                  onChange={(size) => updateLayer(selected.id, { size })}
+                  suffix=" px"
+                />
+                <RangeField
+                  label="Interlineado"
+                  value={selected.lineHeight}
+                  min={0.9}
+                  max={2.2}
+                  step={0.05}
+                  onChange={(lineHeight) => updateLayer(selected.id, { lineHeight })}
+                />
+                <RangeField
+                  label="Espaciado entre letras"
+                  value={selected.tracking || 0}
+                  min={-0.05}
+                  max={0.4}
+                  step={0.01}
+                  onChange={(tracking) => updateLayer(selected.id, { tracking })}
+                  suffix=" em"
+                />
+                <label className="inline-flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selected.upper)}
+                    onChange={(event) => updateLayer(selected.id, { upper: event.target.checked })}
+                  />
+                  MAYÚSCULAS
+                </label>
+              </>
+            ) : (
+              <>
+                <Field label="Logo del banco de marca">
+                  <SelectBox
+                    value={logoPresets.some((preset) => preset.src === selected.src) ? selected.src : ""}
+                    onChange={(src) => updateLayer(selected.id, { src })}
+                  >
+                    <option value="">Elegir…</option>
+                    {logoPresets.map((preset) => (
+                      <option key={preset.src} value={preset.src}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </SelectBox>
+                </Field>
+                <Field label="URL o ruta de imagen">
+                  <TextBox
+                    value={selected.src?.startsWith("data:") ? "" : selected.src || ""}
+                    onChange={(src) => updateLayer(selected.id, { src })}
+                  />
+                </Field>
+                <Field label="Subir logo o imagen (PNG recomendado)">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(event) => readLayerImage(event.target.files?.[0])}
+                    className="block w-full text-xs"
+                  />
+                </Field>
+              </>
+            )}
+
+            <RangeField
+              label="Ancho"
+              value={selected.w}
+              min={5}
+              max={100}
+              step={0.5}
+              onChange={(w) => updateLayer(selected.id, { w })}
+              suffix=" %"
+            />
+            <RangeField
+              label="Opacidad"
+              value={selected.opacity ?? 1}
+              min={0.1}
+              max={1}
+              step={0.05}
+              onChange={(opacity) => updateLayer(selected.id, { opacity })}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <RangeField
+                label="Posición horizontal"
+                value={selected.x}
+                min={-20}
+                max={100}
+                step={0.5}
+                onChange={(x) => updateLayer(selected.id, { x })}
+                suffix=" %"
+              />
+              <RangeField
+                label="Posición vertical"
+                value={selected.y}
+                min={-10}
+                max={110}
+                step={0.5}
+                onChange={(y) => updateLayer(selected.id, { y })}
+                suffix=" %"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  updateLayer(selected.id, { x: round((100 - Number(selected.w)) / 2, 1) })
+                }
+                className="rounded-full bg-cream px-3 py-1.5 font-ui text-xs font-bold text-deep"
+              >
+                Centrar horizontal
+              </button>
+              <label className="inline-flex items-center gap-2 text-sm">
+                Anclar a
+                <select
+                  value={selected.anchor || "top"}
+                  onChange={(event) => updateLayer(selected.id, { anchor: event.target.value })}
+                  className="rounded-lg border border-deep/15 bg-cream px-2 py-1 text-xs"
+                >
+                  <option value="top">borde superior</option>
+                  <option value="bottom">borde inferior</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        ) : (
+          <p className="rounded-[1.25rem] border border-dashed border-deep/20 bg-white/60 p-4 text-sm text-deep/60">
+            Haz clic en un elemento de la vista previa o en la lista para editarlo, moverlo o
+            quitarlo (por ejemplo el @ de Instagram o el logo).
+          </p>
+        )}
+
+        {children}
+
+        <BackgroundControls item={item} onChange={onItemChange} />
+      </div>
+    </div>
+  )
+}
+
+function stripDataUrls(state) {
+  const strip = (item) => {
+    let next = item
+    if (item?.backgroundImage?.startsWith?.("data:")) {
+      next = { ...next, backgroundImage: "" }
+    }
+    if (Array.isArray(item?.layers)) {
+      next = {
+        ...next,
+        layers: item.layers.map((layer) =>
+          layer.type === "image" && layer.src?.startsWith?.("data:")
+            ? { ...layer, src: "/brand/logotipo-horizontal.png" }
+            : layer
+        ),
+      }
+    }
+    return next
+  }
+  return {
+    ...state,
+    highlightCovers: state.highlightCovers.map(strip),
+    feedPosts: state.feedPosts.map(strip),
+    weeklyStories: state.weeklyStories.map(strip),
+    highlightStories: Object.fromEntries(
+      Object.entries(state.highlightStories).map(([key, slides]) => [key, slides.map(strip)])
+    ),
+  }
 }
 
 export default function SocialContentStudio() {
@@ -483,6 +869,7 @@ export default function SocialContentStudio() {
   const [exporting, setExporting] = useState(false)
   const [exportResult, setExportResult] = useState(null)
   const importRef = useRef(null)
+  const saveTimer = useRef(null)
 
   useEffect(() => {
     try {
@@ -495,8 +882,7 @@ export default function SocialContentStudio() {
       const firstSlides = next.highlightStories[next.highlightCovers[0]?.id] || []
       setActiveSlideId(firstSlides[0]?.id || null)
     } catch {
-      const next = getDefaultStudioState()
-      setState(next)
+      setState(getDefaultStudioState())
     }
   }, [])
 
@@ -510,40 +896,26 @@ export default function SocialContentStudio() {
     }
   }, [state, activeHighlight, activeSlideId])
 
-  function persist(next) {
-    const normalized = normalizeStudioState(next)
-    setState(normalized)
+  useEffect(() => () => clearTimeout(saveTimer.current), [])
+
+  function saveToBrowser(next) {
     try {
-      const serializable = JSON.parse(JSON.stringify(normalized))
-      // Evitar tumbar localStorage con data URLs enormes
-      const stripDataUrls = (item) => {
-        let next = item
-        if (item?.backgroundImage?.startsWith("data:")) {
-          next = { ...next, backgroundImage: "", backgroundMode: item.backgroundMode }
-        }
-        if (item?.brandLogoSrc?.startsWith("data:")) {
-          next = {
-            ...next,
-            brandLogoSrc: "/brand/logotipo-horizontal.png",
-            brandKind: item.brandKind || "logo",
-          }
-        }
-        return next
-      }
-      serializable.highlightCovers = serializable.highlightCovers.map(stripDataUrls)
-      serializable.feedPosts = serializable.feedPosts.map(stripDataUrls)
-      serializable.weeklyStories = serializable.weeklyStories.map(stripDataUrls)
-      serializable.highlightStories = Object.fromEntries(
-        Object.entries(serializable.highlightStories).map(([key, slides]) => [
-          key,
-          slides.map(stripDataUrls),
-        ])
-      )
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable))
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
       setStatus("Guardado en este navegador")
     } catch {
-      setStatus("Guardado parcial: imagen local no persistió (usa Descargar PNG)")
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stripDataUrls(next)))
+        setStatus("Guardado (las imágenes subidas no caben; usa PNG o JSON)")
+      } catch {
+        setStatus("No se pudo guardar en el navegador; exporta el JSON")
+      }
     }
+  }
+
+  function persist(next) {
+    setState(next)
+    clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => saveToBrowser(next), 350)
   }
 
   function updateHighlightCover(id, patch) {
@@ -649,15 +1021,11 @@ export default function SocialContentStudio() {
     })
   }
 
-  async function downloadPng({ item, aspect, content, filename }) {
+  async function downloadPng({ item, aspect, filename }) {
     setExporting(true)
     setStatus("Generando PNG…")
     try {
-      const { blob, width, height, imageSkipped } = await renderStudioPng({
-        item,
-        aspect,
-        content,
-      })
+      const { blob, width, height, imageSkipped } = await renderStudioPng({ item, aspect })
       const url = URL.createObjectURL(blob)
       setExportResult((current) => {
         if (current?.url) URL.revokeObjectURL(current.url)
@@ -743,8 +1111,8 @@ export default function SocialContentStudio() {
         </p>
         <h1 className="font-display mt-2 text-2xl font-bold leading-tight">Studio editable</h1>
         <p className="mt-2 text-sm leading-relaxed text-deep/65">
-          Edita cajas de texto y fondos (color o imagen). El JSON es respaldo del studio; para Canva
-          usa PNG + copy.
+          Mueve, agrega o quita textos y logos libremente; cambia el fondo (color o imagen). El JSON
+          es respaldo del studio; para Canva usa PNG + copy.
         </p>
 
         <nav className="mt-6 flex flex-wrap gap-2 lg:flex-col">
@@ -807,8 +1175,8 @@ export default function SocialContentStudio() {
             <header>
               <h2 className="font-display text-3xl font-bold">Calendario del mes</h2>
               <p className="mt-2 max-w-2xl text-deep/70">
-                Vista rápida. En cada sección editas textos en cajas y puedes cambiar el fondo a
-                imagen.
+                Vista rápida. En cada sección arrastras los elementos de la plantilla, agregas o
+                quitas textos y logos, y cambias el fondo a imagen.
               </p>
             </header>
             <div className="overflow-x-auto rounded-[1.5rem] border border-base-300/70 bg-white">
@@ -841,8 +1209,8 @@ export default function SocialContentStudio() {
             <header>
               <h2 className="font-display text-3xl font-bold">Historias destacadas</h2>
               <p className="mt-2 max-w-2xl text-deep/70">
-                Elige portada o slide, edita las cajas a la derecha y cambia el fondo a color o
-                imagen. Luego descarga PNG para Canva.
+                Elige portada o slide. Arrastra los elementos en la vista previa, quita los que no
+                quieras (como el @ de Instagram) y descarga el PNG para Canva.
               </p>
             </header>
 
@@ -888,116 +1256,31 @@ export default function SocialContentStudio() {
               ))}
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
-              <div>
-                <div>
-                  <FrameSurface item={editingHighlightItem} aspect="story">
-                    <div>
-                      <p className="font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-80">
-                        {editingHighlightItem.eyebrow || editingHighlightItem.subtitle}
-                      </p>
-                      <p className="mt-2 whitespace-pre-line font-display text-2xl font-bold leading-tight">
-                        {editingHighlightItem.title}
-                      </p>
-                    </div>
-                    <div>
-                      {editingHighlightItem.body ? (
-                        <p className="text-sm leading-relaxed opacity-90">{editingHighlightItem.body}</p>
-                      ) : null}
-                      {editingHighlightItem.cta ? (
-                        <p className="mt-3 font-ui text-xs font-bold">{editingHighlightItem.cta}</p>
-                      ) : (
-                        <p className="font-ui text-xs opacity-70">{brandTokens.handle}</p>
-                      )}
-                    </div>
-                  </FrameSurface>
-                </div>
-                <button
-                  type="button"
-                  disabled={exporting}
-                  onClick={() =>
-                    downloadPng({
-                      item: editingHighlightItem,
-                      aspect: "story",
-                      filename: `${editingHighlightItem.id || "highlight"}.png`,
-                      content: {
-                        eyebrow: editingHighlightItem.eyebrow || editingHighlightItem.subtitle,
-                        title: editingHighlightItem.title,
-                        body: editingHighlightItem.body,
-                        footer: editingHighlightItem.cta || brandTokens.handle,
-                        footerMuted: !editingHighlightItem.cta,
-                      },
-                    })
-                  }
-                  className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
-                >
-                  {exporting ? "Exportando…" : "Descargar PNG (Canva / IG)"}
-                </button>
-              </div>
-
-              <div className="space-y-4">
+            <PieceEditor
+              item={editingHighlightItem}
+              kind={editingHighlightKind}
+              aspect="story"
+              onItemChange={patchHighlightItem}
+              exporting={exporting}
+              onExport={() =>
+                downloadPng({
+                  item: editingHighlightItem,
+                  aspect: "story",
+                  filename: `${editingHighlightItem.id || "highlight"}.png`,
+                })
+              }
+            >
+              {editingHighlightKind === "cover" ? (
                 <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
-                  <p className="font-display text-sm font-bold">Cajas de texto</p>
-                  {editingHighlightKind === "cover" ? (
-                    <>
-                      <Field label="Etiqueta / subtítulo">
-                        <TextBox
-                          value={activeCover.subtitle}
-                          onChange={(subtitle) => patchHighlightItem({ subtitle })}
-                        />
-                      </Field>
-                      <Field label="Título">
-                        <TextBox
-                          value={activeCover.title}
-                          onChange={(title) => patchHighlightItem({ title })}
-                          multiline
-                          rows={3}
-                        />
-                      </Field>
-                      <Field label="Nombre del highlight">
-                        <TextBox
-                          value={activeCover.label}
-                          onChange={(label) => patchHighlightItem({ label })}
-                        />
-                      </Field>
-                    </>
-                  ) : activeSlide ? (
-                    <>
-                      <Field label="Eyebrow">
-                        <TextBox
-                          value={activeSlide.eyebrow}
-                          onChange={(eyebrow) => patchHighlightItem({ eyebrow })}
-                        />
-                      </Field>
-                      <Field label="Título">
-                        <TextBox
-                          value={activeSlide.title}
-                          onChange={(title) => patchHighlightItem({ title })}
-                          multiline
-                          rows={2}
-                        />
-                      </Field>
-                      <Field label="Cuerpo">
-                        <TextBox
-                          value={activeSlide.body}
-                          onChange={(body) => patchHighlightItem({ body })}
-                          multiline
-                          rows={5}
-                        />
-                      </Field>
-                      <Field label="CTA (opcional)">
-                        <TextBox
-                          value={activeSlide.cta || ""}
-                          onChange={(cta) => patchHighlightItem({ cta })}
-                        />
-                      </Field>
-                    </>
-                  ) : null}
+                  <Field label="Nombre del highlight (para tu referencia)">
+                    <TextBox
+                      value={activeCover.label}
+                      onChange={(label) => patchHighlightItem({ label })}
+                    />
+                  </Field>
                 </div>
-                <BrandControls item={editingHighlightItem} onChange={patchHighlightItem} />
-                <BackgroundControls item={editingHighlightItem} onChange={patchHighlightItem} />
-              </div>
-            </div>
+              ) : null}
+            </PieceEditor>
           </section>
         ) : null}
 
@@ -1006,8 +1289,7 @@ export default function SocialContentStudio() {
             <header>
               <h2 className="font-display text-3xl font-bold">Posts de Instagram</h2>
               <p className="mt-2 max-w-2xl text-deep/70">
-                Edita las cajas, cambia fondo a imagen si quieres, descarga PNG 1:1 y copia el
-                caption.
+                Mueve y edita los elementos del cuadro 1:1, descarga el PNG y copia el caption.
               </p>
             </header>
             <div className="flex flex-wrap gap-2">
@@ -1024,109 +1306,58 @@ export default function SocialContentStudio() {
                 </button>
               ))}
             </div>
-            <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-              <div>
-                <div>
-                  <FrameSurface item={activePost} aspect="post">
-                    <div>
-                      <p className="font-ui text-xs font-bold uppercase tracking-[0.16em] opacity-75">
-                        {activePost.eyebrow}
-                      </p>
-                      <p className="mt-3 font-display text-4xl font-bold leading-none">{activePost.title}</p>
-                    </div>
-                    <p className="text-base leading-relaxed opacity-90">{activePost.body}</p>
-                    <p className="font-ui text-xs opacity-70">{brandTokens.handle}</p>
-                  </FrameSurface>
+
+            <PieceEditor
+              item={activePost}
+              kind="post"
+              aspect="post"
+              onItemChange={(patch) => updatePost(activePost.id, patch)}
+              exporting={exporting}
+              onExport={() =>
+                downloadPng({
+                  item: activePost,
+                  aspect: "post",
+                  filename: `${activePost.id}.png`,
+                })
+              }
+            >
+              <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-display text-sm font-bold">Caption y notas</p>
+                  <button
+                    type="button"
+                    onClick={() => copyText(`${activePost.caption}\n\n${activePost.hashtags}`)}
+                    className="rounded-full bg-sky px-3 py-1.5 font-ui text-xs font-bold text-cream"
+                  >
+                    Copiar caption
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={exporting}
-                  onClick={() =>
-                    downloadPng({
-                      item: activePost,
-                      aspect: "post",
-                      filename: `${activePost.id}.png`,
-                      content: {
-                        eyebrow: activePost.eyebrow,
-                        title: activePost.title,
-                        body: activePost.body,
-                        footer: brandTokens.handle,
-                        footerMuted: true,
-                      },
-                    })
-                  }
-                  className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
-                >
-                  {exporting ? "Exportando…" : "Descargar PNG (Canva / IG)"}
-                </button>
+                <Field label="Caption">
+                  <TextBox
+                    value={activePost.caption}
+                    onChange={(caption) => updatePost(activePost.id, { caption })}
+                    multiline
+                    rows={8}
+                  />
+                </Field>
+                <Field label="Hashtags">
+                  <TextBox
+                    value={activePost.hashtags}
+                    onChange={(hashtags) => updatePost(activePost.id, { hashtags })}
+                    multiline
+                    rows={2}
+                  />
+                </Field>
+                <Field label="Nota visual">
+                  <TextBox
+                    value={activePost.visualNote}
+                    onChange={(visualNote) => updatePost(activePost.id, { visualNote })}
+                    multiline
+                    rows={2}
+                  />
+                </Field>
               </div>
-              <div className="space-y-4">
-                <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-display text-sm font-bold">Cajas de texto</p>
-                    <button
-                      type="button"
-                      onClick={() => copyText(`${activePost.caption}\n\n${activePost.hashtags}`)}
-                      className="rounded-full bg-sky px-3 py-1.5 font-ui text-xs font-bold text-cream"
-                    >
-                      Copiar caption
-                    </button>
-                  </div>
-                  <Field label="Eyebrow">
-                    <TextBox
-                      value={activePost.eyebrow}
-                      onChange={(eyebrow) => updatePost(activePost.id, { eyebrow })}
-                    />
-                  </Field>
-                  <Field label="Título">
-                    <TextBox
-                      value={activePost.title}
-                      onChange={(title) => updatePost(activePost.id, { title })}
-                    />
-                  </Field>
-                  <Field label="Cuerpo en imagen">
-                    <TextBox
-                      value={activePost.body}
-                      onChange={(body) => updatePost(activePost.id, { body })}
-                      multiline
-                      rows={3}
-                    />
-                  </Field>
-                  <Field label="Caption">
-                    <TextBox
-                      value={activePost.caption}
-                      onChange={(caption) => updatePost(activePost.id, { caption })}
-                      multiline
-                      rows={8}
-                    />
-                  </Field>
-                  <Field label="Hashtags">
-                    <TextBox
-                      value={activePost.hashtags}
-                      onChange={(hashtags) => updatePost(activePost.id, { hashtags })}
-                      multiline
-                      rows={2}
-                    />
-                  </Field>
-                  <Field label="Nota visual">
-                    <TextBox
-                      value={activePost.visualNote}
-                      onChange={(visualNote) => updatePost(activePost.id, { visualNote })}
-                      multiline
-                      rows={2}
-                    />
-                  </Field>
-                </div>
-                <BrandControls
-                  item={activePost}
-                  onChange={(patch) => updatePost(activePost.id, patch)}
-                />
-                <BackgroundControls
-                  item={activePost}
-                  onChange={(patch) => updatePost(activePost.id, patch)}
-                />
-              </div>
-            </div>
+            </PieceEditor>
           </section>
         ) : null}
 
@@ -1135,7 +1366,7 @@ export default function SocialContentStudio() {
             <header>
               <h2 className="font-display text-3xl font-bold">Stories de la semana</h2>
               <p className="mt-2 max-w-2xl text-deep/70">
-                Misma lógica: cajas editables + fondo color/imagen + PNG.
+                Misma lógica: arrastra, agrega o quita elementos, cambia el fondo y descarga PNG.
               </p>
             </header>
             <div className="flex flex-wrap gap-2">
@@ -1152,89 +1383,21 @@ export default function SocialContentStudio() {
                 </button>
               ))}
             </div>
-            <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
-              <div>
-                <div>
-                  <FrameSurface item={activeStory} aspect="story">
-                    <div>
-                      <p className="font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-75">
-                        {activeStory.eyebrow}
-                      </p>
-                      <p className="mt-2 font-display text-2xl font-bold leading-tight">
-                        {activeStory.title}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-sm leading-relaxed opacity-90">{activeStory.body}</p>
-                      {activeStory.cta ? (
-                        <p className="mt-3 font-ui text-xs font-bold">{activeStory.cta}</p>
-                      ) : null}
-                    </div>
-                  </FrameSurface>
-                </div>
-                <button
-                  type="button"
-                  disabled={exporting}
-                  onClick={() =>
-                    downloadPng({
-                      item: activeStory,
-                      aspect: "story",
-                      filename: `${activeStory.id}.png`,
-                      content: {
-                        eyebrow: activeStory.eyebrow,
-                        title: activeStory.title,
-                        body: activeStory.body,
-                        footer: activeStory.cta || "",
-                      },
-                    })
-                  }
-                  className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
-                >
-                  {exporting ? "Exportando…" : "Descargar PNG (Canva / IG)"}
-                </button>
-              </div>
-              <div className="space-y-4">
-                <div className="space-y-3 rounded-[1.25rem] border border-base-300/70 bg-white p-4">
-                  <p className="font-display text-sm font-bold">Cajas de texto</p>
-                  <Field label="Eyebrow">
-                    <TextBox
-                      value={activeStory.eyebrow}
-                      onChange={(eyebrow) => updateWeeklyStory(activeStory.id, { eyebrow })}
-                    />
-                  </Field>
-                  <Field label="Título">
-                    <TextBox
-                      value={activeStory.title}
-                      onChange={(title) => updateWeeklyStory(activeStory.id, { title })}
-                      multiline
-                      rows={2}
-                    />
-                  </Field>
-                  <Field label="Cuerpo">
-                    <TextBox
-                      value={activeStory.body}
-                      onChange={(body) => updateWeeklyStory(activeStory.id, { body })}
-                      multiline
-                      rows={4}
-                    />
-                  </Field>
-                  <Field label="CTA">
-                    <TextBox
-                      value={activeStory.cta || ""}
-                      onChange={(cta) => updateWeeklyStory(activeStory.id, { cta })}
-                    />
-                  </Field>
-                </div>
-                <BrandControls
-                  item={activeStory}
-                  onChange={(patch) => updateWeeklyStory(activeStory.id, patch)}
-                />
-                <BackgroundControls
-                  item={activeStory}
-                  onChange={(patch) => updateWeeklyStory(activeStory.id, patch)}
-                />
-              </div>
-            </div>
+
+            <PieceEditor
+              item={activeStory}
+              kind="weekly"
+              aspect="story"
+              onItemChange={(patch) => updateWeeklyStory(activeStory.id, patch)}
+              exporting={exporting}
+              onExport={() =>
+                downloadPng({
+                  item: activeStory,
+                  aspect: "story",
+                  filename: `${activeStory.id}.png`,
+                })
+              }
+            />
           </section>
         ) : null}
 
@@ -1324,7 +1487,7 @@ export default function SocialContentStudio() {
               <article className="rounded-[1.5rem] border border-base-300/70 bg-white p-5">
                 <p className="font-display text-lg font-bold">Qué hacer con el JSON</p>
                 <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-deep/80">
-                  <li>Guárdalo como respaldo de tus textos y ajustes.</li>
+                  <li>Guárdalo como respaldo de tus textos, capas y ajustes.</li>
                   <li>
                     Para volver a cargar: botón <strong>Importar JSON</strong> en este studio.
                   </li>
@@ -1335,7 +1498,7 @@ export default function SocialContentStudio() {
                 <p className="font-display text-lg font-bold">Cómo editarlo en Canva</p>
                 <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-deep/80">
                   <li>
-                    En el studio: edita cajas + fondo → <strong>Descargar PNG</strong>.
+                    En el studio: acomoda textos, logos y fondo → <strong>Descargar PNG</strong>.
                   </li>
                   <li>
                     Canva → Crear diseño → tamaño personalizado: stories <strong>1080×1920</strong>,
@@ -1452,8 +1615,8 @@ export default function SocialContentStudio() {
             </p>
             {exportResult.imageSkipped ? (
               <p className="text-xs font-bold text-coral">
-                La imagen de fondo no se pudo cargar, así que se exportó con el color de fondo.
-                Usa una imagen del banco o súbela desde tu dispositivo.
+                Una imagen (fondo o logo) no se pudo cargar y se omitió en la exportación. Usa una
+                imagen del banco o súbela desde tu dispositivo.
               </p>
             ) : null}
           </div>

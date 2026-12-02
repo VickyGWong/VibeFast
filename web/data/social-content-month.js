@@ -8,6 +8,8 @@
  * Campos marcados con [EDITAR] son placeholders de tienda/pop-up.
  */
 
+import { ensureLayers } from "@/components/studio/studioLayers"
+
 export const brandTokens = {
   cream: "#F8F1E7",
   sky: "#4C9FF2",
@@ -664,58 +666,66 @@ export const imagePresets = [
   { label: "Textura fermento", src: "/images/textura-fermento.jpg" },
 ]
 
-/** Logos / isotipos disponibles para la marca en plantillas */
+/** Logos / isotipos disponibles para agregar como capa (todos ≤ ~3300 px) */
 export const logoPresets = [
-  { label: "Isotipo color", src: "/brand/icono-4.png" },
   { label: "Logotipo horizontal", src: "/brand/logotipo-horizontal.png" },
   {
-    label: "Isotipo 1",
-    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/Isotipo%201.png",
-  },
-  {
-    label: "Isotipo negativo blanco",
-    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/Isotipo%203_Negativo_Blanco.png",
-  },
-  {
-    label: "Logotipo 5",
-    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/LOGOTIPO%205.png",
+    label: "Logotipo 1",
+    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/LOGOTIPO%201.png",
   },
   {
     label: "Logotipo 7",
     src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/LOGOTIPO%207.png",
   },
+  {
+    label: "Isotipo 1",
+    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/Isotipo%201.png",
+  },
+  {
+    label: "Isotipo 1 (negro)",
+    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/Isotipo%201_Negro.png",
+  },
+  {
+    label: "Isotipo 3 negativo (blanco)",
+    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/Isotipo%203_Negativo_Blanco.png",
+  },
+  {
+    label: "Isotipo 3 positivo (negro)",
+    src: "/images/TG%20Co.%20Im%C3%A1genes%20de%20P%C3%A1gina/Isotipo%203_Positivo_Negro.png",
+  },
 ]
 
-function withVisualDefaults(item) {
-  return {
-    backgroundMode: "color",
-    backgroundImage: "",
-    overlay: true,
-    textOnImage: "light",
-    brandVisible: true,
-    brandKind: "text",
-    brandText: brandTokens.logoText || "THE GOOD CO.",
-    brandLogoSrc: "/brand/logotipo-horizontal.png",
-    brandPosition: "top-left",
-    brandSize: "sm",
-    ...item,
-  }
+function withVisualDefaults(item, kind) {
+  return ensureLayers(
+    {
+      backgroundMode: "color",
+      backgroundImage: "",
+      overlay: true,
+      textOnImage: "light",
+      ...item,
+    },
+    kind
+  )
 }
 
 export function normalizeStudioState(raw = {}) {
   const base = raw && typeof raw === "object" ? raw : {}
   return {
-    version: 3,
+    version: 4,
     monthId: base.monthId || monthMeta.id,
-    highlightCovers: (base.highlightCovers || highlightCovers).map(withVisualDefaults),
+    highlightCovers: (base.highlightCovers || highlightCovers).map((item) =>
+      withVisualDefaults(item, "cover")
+    ),
     highlightStories: Object.fromEntries(
       Object.entries(base.highlightStories || highlightStories).map(([key, slides]) => [
         key,
-        (slides || []).map(withVisualDefaults),
+        (slides || []).map((item) => withVisualDefaults(item, "slide")),
       ])
     ),
-    feedPosts: (base.feedPosts || feedPosts).map(withVisualDefaults),
-    weeklyStories: (base.weeklyStories || weeklyStories).map(withVisualDefaults),
+    feedPosts: (base.feedPosts || feedPosts).map((item) => withVisualDefaults(item, "post")),
+    weeklyStories: (base.weeklyStories || weeklyStories).map((item) =>
+      withVisualDefaults(item, "weekly")
+    ),
     tiktokScripts: structuredClone(base.tiktokScripts || tiktokScripts),
   }
 }

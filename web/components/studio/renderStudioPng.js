@@ -1,25 +1,10 @@
-const TONE_HEX = {
-  cream: "#F8F1E7",
-  sky: "#4C9FF2",
-  deep: "#1B4268",
-  yellow: "#FFB636",
-  orange: "#FB6A40",
-  coral: "#FF4A4A",
-}
-
-const LIGHT_TEXT_TONES = new Set(["sky", "deep", "orange", "coral"])
-
-const BRAND_TEXT_PX = { sm: 11, md: 14, lg: 16 }
-const BRAND_LOGO_PX = { sm: 24, md: 36, lg: 48 }
-
-const FONT_DISPLAY = '"Pally", ui-sans-serif, system-ui, sans-serif'
-const FONT_UI = '"Bahnschrift", ui-sans-serif, system-ui, sans-serif'
-const FONT_BRAND = '"Basique", ui-sans-serif, system-ui, sans-serif'
-
-function isLightText(item) {
-  if (item.backgroundMode === "image") return item.textOnImage !== "dark"
-  return LIGHT_TEXT_TONES.has(item.tone)
-}
+import {
+  CANVAS_WIDTH,
+  FONT_STACKS,
+  TONE_HEX,
+  isLightText,
+  resolveLayerColor,
+} from "@/components/studio/studioLayers"
 
 function loadImage(src) {
   return new Promise((resolve) => {
@@ -37,10 +22,10 @@ async function ensureFonts() {
   if (!document.fonts?.load) return
   try {
     await Promise.all([
-      document.fonts.load(`700 40px ${FONT_DISPLAY}`),
-      document.fonts.load(`500 20px ${FONT_DISPLAY}`),
-      document.fonts.load(`700 20px ${FONT_UI}`),
-      document.fonts.load(`400 20px ${FONT_BRAND}`),
+      document.fonts.load(`700 40px ${FONT_STACKS.display}`),
+      document.fonts.load(`500 20px ${FONT_STACKS.display}`),
+      document.fonts.load(`700 20px ${FONT_STACKS.ui}`),
+      document.fonts.load(`400 20px ${FONT_STACKS.brand}`),
     ])
     await document.fonts.ready
   } catch {
@@ -75,27 +60,106 @@ function drawCover(ctx, image, width, height) {
   const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight)
   const drawW = image.naturalWidth * scale
   const drawH = image.naturalHeight * scale
-  ctx.drawImage(image, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH)
+  drawScaled(ctx, image, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH)
 }
 
 /**
- * Dibuja la pieza directamente en un canvas (1080x1920 historias, 1080x1080 posts),
- * sin capturar el DOM, para que funcione igual en Chrome, Safari y móvil.
+ * Reduce en pasos de 2x antes del dibujo final. Un solo drawImage con reducción
+ * grande (p. ej. 2063px -> 300px) produce bordes dentados; por pasos queda nítido.
  */
-export async function renderStudioPng({ item, aspect, content }) {
+function drawScaled(ctx, image, x, y, dw, dh) {
+  let source = image
+  let sw = image.naturalWidth || image.width
+  let sh = image.naturalHeight || image.height
+
+  while (sw / 2 >= dw && sh / 2 >= dh) {
+    const stepW = Math.max(1, Math.round(sw / 2))
+    const stepH = Math.max(1, Math.round(sh / 2))
+    const step = document.createElement("canvas")
+    step.width = stepW
+    step.height = stepH
+    const stepCtx = step.getContext("2d")
+    stepCtx.imageSmoothingEnabled = true
+    stepCtx.imageSmoothingQuality = "high"
+    stepCtx.drawImage(source, 0, 0, sw, sh, 0, 0, stepW, stepH)
+    source = step
+    sw = stepW
+    sh = stepH
+  }
+
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = "high"
+  ctx.drawImage(source, 0, 0, sw, sh, x, y, dw, dh)
+}
+
+function drawTextLayer(ctx, layer, item, width, height) {
+  const size = Number(layer.size) || 48
+  const lineHeight = size * (Number(layer.lineHeight) || 1.2)
+  const boxWidth = (Number(layer.w) / 100) * width
+  const left = (Number(layer.x) / 100) * width
+
+  ctx.font = `${layer.weight || 500} ${size}px ${FONT_STACKS[layer.font] || FONT_STACKS.display}`
+  if ("letterSpacing" in ctx) ctx.letterSpacing = `${(Number(layer.tracking) || 0) * size}px`
+
+  const raw = String(layer.text ?? "")
+  const lines = wrapLines(ctx, layer.upper ? raw.toUpperCase() : raw, boxWidth)
+  const blockHeight = lines.length * lineHeight
+  const anchorY = (Number(layer.y) / 100) * height
+  const top = layer.anchor === "bottom" ? anchorY - blockHeight : anchorY
+
+  ctx.globalAlpha = layer.opacity ?? 1
+  ctx.fillStyle = resolveLayerColor(layer, item)
+  ctx.textBaseline = "middle"
+
+  let textX = left
+  ctx.textAlign = "left"
+  if (layer.align === "center") {
+    ctx.textAlign = "center"
+    textX = left + boxWidth / 2
+  } else if (layer.align === "right") {
+    ctx.textAlign = "right"
+    textX = left + boxWidth
+  }
+
+  lines.forEach((line, index) => {
+    ctx.fillText(line, textX, top + index * lineHeight + lineHeight / 2)
+  })
+
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px"
+  ctx.globalAlpha = 1
+  ctx.textAlign = "left"
+}
+
+async function drawImageLayer(ctx, layer, width, height) {
+  const image = await loadImage(layer.src)
+  if (!image) return false
+
+  const dw = (Number(layer.w) / 100) * width
+  const dh = dw * ((image.naturalHeight || 1) / (image.naturalWidth || 1))
+  const x = (Number(layer.x) / 100) * width
+  const anchorY = (Number(layer.y) / 100) * height
+  const y = layer.anchor === "bottom" ? anchorY - dh : anchorY
+
+  ctx.globalAlpha = layer.opacity ?? 1
+  drawScaled(ctx, image, x, y, dw, dh)
+  ctx.globalAlpha = 1
+  return true
+}
+
+/**
+ * Dibuja la pieza (fondo + capas) directamente en un canvas de 1080x1920 (historias)
+ * o 1080x1080 (posts), sin capturar el DOM.
+ */
+export async function renderStudioPng({ item, aspect }) {
   await ensureFonts()
 
-  const isStory = aspect === "story"
-  const width = 1080
-  const height = isStory ? 1920 : 1080
-  const s = width / (isStory ? 280 : 360)
+  const width = CANVAS_WIDTH
+  const height = aspect === "story" ? 1920 : 1080
 
   const canvas = document.createElement("canvas")
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext("2d")
-  const light = isLightText(item)
-  const textColor = light ? TONE_HEX.cream : TONE_HEX.deep
 
   ctx.fillStyle = TONE_HEX[item.tone] || TONE_HEX.cream
   ctx.fillRect(0, 0, width, height)
@@ -106,7 +170,7 @@ export async function renderStudioPng({ item, aspect, content }) {
     if (background) {
       drawCover(ctx, background, width, height)
       if (item.overlay !== false) {
-        ctx.fillStyle = light ? "rgba(27,66,104,0.55)" : "rgba(248,241,231,0.55)"
+        ctx.fillStyle = isLightText(item) ? "rgba(27,66,104,0.55)" : "rgba(248,241,231,0.55)"
         ctx.fillRect(0, 0, width, height)
       }
     } else {
@@ -114,179 +178,17 @@ export async function renderStudioPng({ item, aspect, content }) {
     }
   }
 
-  const pad = (isStory ? 20 : 28) * s
-  const brandVisible = item.brandVisible !== false
-  const brandPosition = item.brandPosition || "top-left"
-  const brandOnTop = brandVisible && brandPosition.startsWith("top")
-  const brandOnBottom = brandVisible && brandPosition.startsWith("bottom")
-  const contentTop = brandOnTop ? 48 * s : pad
-  const contentBottom = height - (brandOnBottom ? 48 * s : pad)
-  const contentLeft = pad
-  const maxWidth = width - pad * 2
-
-  ctx.textBaseline = "top"
-  ctx.fillStyle = textColor
-
-  function setLetterSpacing(px) {
-    if ("letterSpacing" in ctx) ctx.letterSpacing = `${px}px`
-  }
-
-  function measureBlock(blocks) {
-    return blocks.reduce((sum, block) => sum + block.height + (block.gapBefore || 0), 0)
-  }
-
-  function makeTextBlock({ text, font, size, lineHeight, opacity = 1, upper = false, tracking = 0, weight, gapBefore = 0 }) {
-    ctx.font = `${weight} ${size * s}px ${font}`
-    setLetterSpacing(tracking * size * s)
-    const lines = wrapLines(ctx, upper ? String(text ?? "").toUpperCase() : text, maxWidth)
-    setLetterSpacing(0)
-    return {
-      lines,
-      font,
-      size: size * s,
-      weight,
-      lineHeight: lineHeight * size * s,
-      opacity,
-      tracking: tracking * size * s,
-      gapBefore: gapBefore * s,
-      height: lines.length * lineHeight * size * s,
+  for (const layer of item.layers || []) {
+    if (layer.type === "image") {
+      const ok = await drawImageLayer(ctx, layer, width, height)
+      if (!ok) imageSkipped = true
+    } else {
+      drawTextLayer(ctx, layer, item, width, height)
     }
-  }
-
-  function paintBlocks(blocks, startY) {
-    let y = startY
-    for (const block of blocks) {
-      y += block.gapBefore
-      ctx.font = `${block.weight} ${block.size}px ${block.font}`
-      ctx.globalAlpha = block.opacity
-      ctx.fillStyle = textColor
-      setLetterSpacing(block.tracking)
-      for (const line of block.lines) {
-        ctx.fillText(line, contentLeft, y)
-        y += block.lineHeight
-      }
-      setLetterSpacing(0)
-      ctx.globalAlpha = 1
-    }
-  }
-
-  const topBlocks = []
-  if (content.eyebrow) {
-    topBlocks.push(
-      makeTextBlock({
-        text: content.eyebrow,
-        font: FONT_UI,
-        size: isStory ? 10 : 12,
-        lineHeight: 1.5,
-        opacity: isStory ? 0.8 : 0.75,
-        upper: true,
-        tracking: 0.16,
-        weight: 700,
-      })
-    )
-  }
-  if (content.title) {
-    topBlocks.push(
-      makeTextBlock({
-        text: content.title,
-        font: FONT_DISPLAY,
-        size: isStory ? 24 : 36,
-        lineHeight: isStory ? 1.25 : 1,
-        weight: 700,
-        gapBefore: isStory ? 8 : 12,
-      })
-    )
-  }
-
-  const bottomBlocks = []
-  if (content.body) {
-    bottomBlocks.push(
-      makeTextBlock({
-        text: content.body,
-        font: FONT_DISPLAY,
-        size: isStory ? 14 : 16,
-        lineHeight: 1.625,
-        opacity: 0.9,
-        weight: 500,
-      })
-    )
-  }
-
-  const footerBlocks = []
-  if (content.footer) {
-    footerBlocks.push(
-      makeTextBlock({
-        text: content.footer,
-        font: FONT_UI,
-        size: 12,
-        lineHeight: 1.5,
-        opacity: content.footerMuted ? 0.7 : 1,
-        weight: 700,
-        gapBefore: content.footerMuted || !bottomBlocks.length ? 0 : 12,
-      })
-    )
-  }
-
-  const topHeight = measureBlock(topBlocks)
-  paintBlocks(topBlocks, contentTop)
-
-  if (isStory) {
-    const bottom = [...bottomBlocks, ...footerBlocks]
-    const bottomHeight = measureBlock(bottom)
-    paintBlocks(bottom, contentBottom - bottomHeight)
-  } else {
-    const bodyHeight = measureBlock(bottomBlocks)
-    const footerHeight = measureBlock(footerBlocks)
-    const free = contentBottom - contentTop - topHeight - bodyHeight - footerHeight
-    const gap = Math.max(0, free / 2)
-    paintBlocks(bottomBlocks, contentTop + topHeight + gap)
-    paintBlocks(footerBlocks, contentBottom - footerHeight)
-  }
-
-  if (brandVisible) {
-    await drawBrand(ctx, { item, light, s, width, height, brandPosition })
   }
 
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"))
   if (!blob) throw new Error("canvas.toBlob devolvió vacío")
 
   return { blob, width, height, imageSkipped }
-}
-
-async function drawBrand(ctx, { item, light, s, width, height, brandPosition }) {
-  const size = item.brandSize || "sm"
-  const pad = 20 * s
-  const horizontal = brandPosition.endsWith("left") ? "left" : brandPosition.endsWith("right") ? "right" : "center"
-  const vertical = brandPosition.startsWith("top") ? "top" : "bottom"
-
-  if (item.brandKind === "logo" && item.brandLogoSrc) {
-    const logo = await loadImage(item.brandLogoSrc)
-    if (!logo) return
-    const logoHeight = (BRAND_LOGO_PX[size] || BRAND_LOGO_PX.sm) * s
-    let logoWidth = (logo.naturalWidth / logo.naturalHeight) * logoHeight
-    const maxLogoWidth = (width - pad * 2) * 0.7
-    let drawHeight = logoHeight
-    if (logoWidth > maxLogoWidth) {
-      drawHeight = (maxLogoWidth / logoWidth) * logoHeight
-      logoWidth = maxLogoWidth
-    }
-    const x =
-      horizontal === "left" ? pad : horizontal === "right" ? width - pad - logoWidth : (width - logoWidth) / 2
-    const y = vertical === "top" ? pad : height - pad - drawHeight
-    ctx.drawImage(logo, x, y, logoWidth, drawHeight)
-    return
-  }
-
-  const fontPx = (BRAND_TEXT_PX[size] || BRAND_TEXT_PX.sm) * s
-  ctx.font = `400 ${fontPx}px ${FONT_BRAND}`
-  ctx.textBaseline = "top"
-  ctx.fillStyle = light ? "rgba(248,241,231,0.9)" : "rgba(27,66,104,0.8)"
-  if ("letterSpacing" in ctx) ctx.letterSpacing = `${-0.025 * fontPx}px`
-  const text = item.brandText || "THE GOOD CO."
-  const textWidth = ctx.measureText(text).width
-  const x =
-    horizontal === "left" ? pad : horizontal === "right" ? width - pad - textWidth : (width - textWidth) / 2
-  const y = vertical === "top" ? pad : height - pad - fontPx * 1.5
-  ctx.fillText(text, x, y)
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px"
 }
