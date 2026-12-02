@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { toPng } from "html-to-image"
+import { renderStudioPng } from "@/components/studio/renderStudioPng"
 import {
   brandTokens,
   getDefaultStudioState,
@@ -128,7 +128,6 @@ function BrandMarkLayer({ item, light = false }) {
       className={`pointer-events-none absolute z-20 flex ${pad} ${BRAND_POSITION_CLASS[position] || BRAND_POSITION_CLASS["top-left"]}`}
     >
       {kind === "logo" && item.brandLogoSrc ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={item.brandLogoSrc}
           alt={item.brandText || brandTokens.logoText}
@@ -482,9 +481,8 @@ export default function SocialContentStudio() {
   const [activeStoryId, setActiveStoryId] = useState(null)
   const [status, setStatus] = useState("")
   const [exporting, setExporting] = useState(false)
+  const [exportResult, setExportResult] = useState(null)
   const importRef = useRef(null)
-  const previewRef = useRef(null)
-  const exportHostRef = useRef(null)
 
   useEffect(() => {
     try {
@@ -644,41 +642,32 @@ export default function SocialContentStudio() {
     }
   }
 
-  async function downloadPng({ item, aspect, renderContent, filename }) {
-    if (!exportHostRef.current) return
+  function closeExportResult() {
+    setExportResult((current) => {
+      if (current?.url) URL.revokeObjectURL(current.url)
+      return null
+    })
+  }
+
+  async function downloadPng({ item, aspect, content, filename }) {
     setExporting(true)
     setStatus("Generando PNG…")
-    const host = exportHostRef.current
-    host.innerHTML = ""
-    const mount = document.createElement("div")
-    host.appendChild(mount)
-
-    // Render via React would be cleaner; use DOM clone of preview instead.
-    const source = previewRef.current
-    if (!source) {
-      setExporting(false)
-      setStatus("No hay vista previa para exportar")
-      return
-    }
-
     try {
-      const width = aspect === "story" ? 1080 : 1080
-      const height = aspect === "story" ? 1920 : 1080
-      const dataUrl = await toPng(source, {
-        cacheBust: true,
-        pixelRatio: Math.max(2, Math.ceil(width / source.offsetWidth)),
-        backgroundColor: TONE_HEX[item.tone] || TONE_HEX.cream,
+      const { blob, width, height, imageSkipped } = await renderStudioPng({
+        item,
+        aspect,
+        content,
       })
-      const anchor = document.createElement("a")
-      anchor.href = dataUrl
-      anchor.download = filename
-      anchor.click()
-      setStatus(`PNG listo: ${filename}`)
+      const url = URL.createObjectURL(blob)
+      setExportResult((current) => {
+        if (current?.url) URL.revokeObjectURL(current.url)
+        return { url, filename, width, height, imageSkipped }
+      })
+      setStatus(`PNG generado: ${filename}`)
     } catch (error) {
       console.error(error)
-      setStatus("No se pudo exportar PNG (prueba sin imagen externa)")
+      setStatus("No se pudo generar el PNG. Prueba con otra imagen de fondo o recarga la página.")
     } finally {
-      host.innerHTML = ""
       setExporting(false)
     }
   }
@@ -763,7 +752,10 @@ export default function SocialContentStudio() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setSection(item.id)}
+              onClick={() => {
+                setSection(item.id)
+                setStatus("")
+              }}
               className={`rounded-full px-3 py-2 text-left font-ui text-sm font-bold transition ${
                 section === item.id ? "bg-deep text-cream" : "bg-white text-deep hover:bg-sky/10"
               }`}
@@ -898,7 +890,7 @@ export default function SocialContentStudio() {
 
             <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
               <div>
-                <div ref={previewRef}>
+                <div>
                   <FrameSurface item={editingHighlightItem} aspect="story">
                     <div>
                       <p className="font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-80">
@@ -928,6 +920,13 @@ export default function SocialContentStudio() {
                       item: editingHighlightItem,
                       aspect: "story",
                       filename: `${editingHighlightItem.id || "highlight"}.png`,
+                      content: {
+                        eyebrow: editingHighlightItem.eyebrow || editingHighlightItem.subtitle,
+                        title: editingHighlightItem.title,
+                        body: editingHighlightItem.body,
+                        footer: editingHighlightItem.cta || brandTokens.handle,
+                        footerMuted: !editingHighlightItem.cta,
+                      },
                     })
                   }
                   className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
@@ -1027,7 +1026,7 @@ export default function SocialContentStudio() {
             </div>
             <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
               <div>
-                <div ref={section === "posts" ? previewRef : null}>
+                <div>
                   <FrameSurface item={activePost} aspect="post">
                     <div>
                       <p className="font-ui text-xs font-bold uppercase tracking-[0.16em] opacity-75">
@@ -1047,6 +1046,13 @@ export default function SocialContentStudio() {
                       item: activePost,
                       aspect: "post",
                       filename: `${activePost.id}.png`,
+                      content: {
+                        eyebrow: activePost.eyebrow,
+                        title: activePost.title,
+                        body: activePost.body,
+                        footer: brandTokens.handle,
+                        footerMuted: true,
+                      },
                     })
                   }
                   className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
@@ -1148,7 +1154,7 @@ export default function SocialContentStudio() {
             </div>
             <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
               <div>
-                <div ref={section === "stories" ? previewRef : null}>
+                <div>
                   <FrameSurface item={activeStory} aspect="story">
                     <div>
                       <p className="font-ui text-[10px] font-bold uppercase tracking-[0.16em] opacity-75">
@@ -1174,6 +1180,12 @@ export default function SocialContentStudio() {
                       item: activeStory,
                       aspect: "story",
                       filename: `${activeStory.id}.png`,
+                      content: {
+                        eyebrow: activeStory.eyebrow,
+                        title: activeStory.title,
+                        body: activeStory.body,
+                        footer: activeStory.cta || "",
+                      },
                     })
                   }
                   className="mt-3 w-full rounded-full bg-yellow px-3 py-2 font-ui text-sm font-bold text-deep disabled:opacity-60"
@@ -1382,7 +1394,71 @@ export default function SocialContentStudio() {
         ) : null}
       </main>
 
-      <div ref={exportHostRef} className="pointer-events-none fixed -left-[10000px] top-0" aria-hidden />
+      {exportResult ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-deep/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Imagen lista para descargar"
+          onClick={closeExportResult}
+        >
+          <div
+            className="flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-[1.5rem] bg-cream p-5"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-display text-lg font-bold">Tu imagen está lista</p>
+                <p className="font-ui text-xs text-deep/60">
+                  {exportResult.filename} · {exportResult.width}×{exportResult.height}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeExportResult}
+                className="rounded-full bg-white px-3 py-1.5 font-ui text-xs font-bold text-deep"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <img
+              src={exportResult.url}
+              alt="Vista previa de la imagen exportada"
+              className="mx-auto max-h-[55vh] w-auto rounded-xl border border-deep/10"
+            />
+
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={exportResult.url}
+                download={exportResult.filename}
+                className="flex-1 rounded-full bg-yellow px-4 py-2 text-center font-ui text-sm font-bold text-deep"
+              >
+                Descargar PNG
+              </a>
+              <a
+                href={exportResult.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 rounded-full bg-sky px-4 py-2 text-center font-ui text-sm font-bold text-cream"
+              >
+                Abrir en pestaña nueva
+              </a>
+            </div>
+
+            <p className="text-xs leading-relaxed text-deep/65">
+              Si el botón no descarga (Safari, iPhone o iPad): haz clic derecho sobre la imagen y
+              elige «Guardar imagen», o mantén presionada la imagen y toca «Guardar en Fotos».
+            </p>
+            {exportResult.imageSkipped ? (
+              <p className="text-xs font-bold text-coral">
+                La imagen de fondo no se pudo cargar, así que se exportó con el color de fondo.
+                Usa una imagen del banco o súbela desde tu dispositivo.
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
