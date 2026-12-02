@@ -64,3 +64,6 @@ firmware/**/dependencies.lock
 # Config local de editores / asistentes de IA
 .claude/
 .cursor/
+
+# Datos locales del checkout (pedidos y horarios de prueba)
+web/.data/
