@@ -27,6 +27,7 @@ const config = {
     whatsapp: "5216141287489",
     whatsappDisplay: "614 128 7489",
     instagram: "https://instagram.com/co.thegood",
+    instagramDm: "https://ig.me/m/co.thegood",
     instagramHandle: "@co.thegood",
     email: "hola@thegoodco.com.mx",
     city: "Chihuahua",
@@ -103,7 +104,7 @@ const config = {
       subtitle:
         "Kéfir, kombucha y tíbicos artesanales, elaborados en Chihuahua para quienes quieren algo natural, rico y con mucha personalidad.",
       cta: { label: "Conoce nuestros productos", href: "#productos" },
-      ctaSecondary: { label: "Pedir por WhatsApp", href: "whatsapp" },
+      ctaSecondary: { label: "Haz tu pedido", href: "/#haz-tu-pedido" },
       ctaOnline: { label: "Comprar en línea", href: "#productos" },
       trust: [
         "Elaboración artesanal",
@@ -115,18 +116,18 @@ const config = {
     purchaseSteps: {
       eyebrow: "Cómo comprar",
       title: "Realiza tu pedido en minutos",
-      subtitle: "Dos caminos, misma calidad: pago en línea o conversación directa por WhatsApp.",
+      subtitle: "Pide por Instagram o en línea desde la página: misma calidad, tú eliges el camino.",
       intro: {
         title: "Descubre y compara",
         body: "Conoce qué vendemos y por qué nuestros fermentos son diferentes. Explora kéfir, kombucha y tíbicos con sabores, tamaños y precios claros.",
       },
       steps: [
         { number: "01", title: "Elige", body: "Selecciona producto y variante (endulzado o sin endulzar, cuando aplique)." },
-        { number: "02", title: "Paga o escribe", body: "Compra en línea con Mercado Pago o inicia tu pedido por WhatsApp." },
+        { number: "02", title: "Paga o escribe", body: "Compra en línea con Mercado Pago o escríbenos por Instagram para armar tu pedido." },
         {
           number: "03",
           title: "Confirma",
-          body: "Recibe confirmación de pago y recibe en casa. O elige la zona y hora de entrega y paga por WhatsApp.",
+          body: "Recibe confirmación de pago y recibe en casa. O acuerda zona, hora de entrega y forma de pago con nosotros por Instagram.",
         },
       ],
     },
@@ -136,11 +137,11 @@ const config = {
       items: [
         {
           q: "¿Cómo hago mi pedido?",
-          a: "Elige tu producto en el catálogo. Puedes pagar en línea con Mercado Pago (tarjeta, transferencia u otros medios) o tocar «Pedir por WhatsApp» para coordinar tu pedido con nosotros.",
+          a: "Toca «Haz tu pedido» y elige: por Instagram (@co.thegood, atención personalizada), en línea con Mercado Pago desde el catálogo, o por WhatsApp si lo prefieres (la respuesta puede tardar más).",
         },
         {
           q: "¿Qué métodos de pago aceptan?",
-          a: "En línea aceptamos Mercado Pago (sin costo mensual de plataforma; solo comisión por venta). Por WhatsApp también puedes coordinar transferencia u otras formas de pago acordadas.",
+          a: "En línea aceptamos Mercado Pago (sin costo mensual de plataforma; solo comisión por venta). Por Instagram o WhatsApp también puedes coordinar transferencia u otras formas de pago acordadas.",
         },
         {
           q: "¿Hacen entregas en Chihuahua?",
@@ -201,8 +202,8 @@ const config = {
       eyebrow: "¿Listo para probar?",
       title: "Tu próximo fermento favorito te espera.",
       subtitle:
-        "Compra en línea con Mercado Pago o escríbenos por WhatsApp. Te ayudamos a elegir el fermento perfecto.",
-      cta: { label: "Pedir por WhatsApp", href: "whatsapp" },
+        "Compra en línea con Mercado Pago o escríbenos por Instagram. Te ayudamos a elegir el fermento perfecto.",
+      cta: { label: "Haz tu pedido", href: "/#haz-tu-pedido" },
       ctaOnline: { label: "Ver catálogo", href: "#productos" },
     },
     footer: {
