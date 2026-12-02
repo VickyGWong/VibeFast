@@ -1,18 +1,57 @@
 "use client"
 
+import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { Minus, Plus, ShoppingBag, X } from "lucide-react"
 import { useCart } from "@/lib/cart/CartProvider"
 import { formatPrice } from "@/lib/whatsapp"
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
+
 export default function CartDrawer() {
   const { items, count, totalCents, open, setOpen, updateQuantity, removeItem } = useCart()
+  const panelRef = useRef(null)
+  const closeRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const previouslyFocused = document.activeElement
+    closeRef.current?.focus()
+
+    function onKeyDown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        setOpen(false)
+        return
+      }
+      if (event.key !== "Tab" || !panelRef.current) return
+      const focusable = [...panelRef.current.querySelectorAll(FOCUSABLE)]
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("keydown", onKeyDown)
+      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus()
+    }
+  }, [open, setOpen])
 
   return (
     <>
       {open && (
         <button
           type="button"
+          tabIndex={-1}
+          aria-hidden
           aria-label="Cerrar pedido"
           className="fixed inset-0 z-50 bg-deep/40"
           onClick={() => setOpen(false)}
@@ -20,21 +59,26 @@ export default function CartDrawer() {
       )}
 
       <aside
+        ref={panelRef}
+        role="dialog"
+        aria-modal={open ? "true" : undefined}
+        aria-labelledby="cart-drawer-title"
+        inert={!open}
         className={`fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-cream shadow-2xl transition-transform duration-300 ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
-        aria-hidden={!open}
       >
         <div className="flex items-center justify-between border-b border-base-300 px-5 py-4">
           <div>
             <p className="font-display text-xs font-bold uppercase tracking-wider text-sky">
               Tu pedido
             </p>
-            <h2 className="font-display text-xl font-bold text-deep">
+            <h2 id="cart-drawer-title" className="font-display text-xl font-bold text-deep">
               {count === 0 ? "Aún no hay botellas" : `${count} producto${count === 1 ? "" : "s"}`}
             </h2>
           </div>
           <button
+            ref={closeRef}
             type="button"
             className="btn btn-ghost btn-circle"
             onClick={() => setOpen(false)}

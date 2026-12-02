@@ -1,59 +1,31 @@
 import config from "@/config"
 
-/** @typedef {'transfer' | 'oxxo' | 'on_delivery' | 'whatsapp'} PaymentMethodId */
+/** @typedef {'online' | 'cash_whatsapp'} PaymentMethodId */
 
+/**
+ * Formas de terminar la compra en la página:
+ * - online: tarjeta de crédito, débito o transferencia, con el link de pago de Clip.
+ * - cash_whatsapp: solo efectivo al momento de entregar; el pedido se envía por WhatsApp.
+ */
 export const PAYMENT_METHODS = [
   {
-    id: /** @type {PaymentMethodId} */ ("transfer"),
-    label: "Transferencia SPEI",
-    shortLabel: "SPEI",
-    description: "Paga desde tu banco con CLABE. Usa tu número de pedido como concepto.",
-    status: "awaiting_transfer",
-    enabled: /^\d{18}$/.test(config.checkout.bankTransfer?.clabe || ""),
+    id: /** @type {PaymentMethodId} */ ("online"),
+    label: "Pago en línea",
+    shortLabel: "En línea",
+    description: "Paga con tarjeta de crédito, débito o transferencia.",
+    status: "awaiting_online_payment",
+    enabled: Boolean(config.checkout.onlinePayment?.url),
   },
   {
-    id: /** @type {PaymentMethodId} */ ("oxxo"),
-    label: "Pago en Oxxo",
-    shortLabel: "Oxxo",
-    description: "Generamos una referencia para pagar en tienda. Se confirma al reflejar el pago.",
-    status: "awaiting_oxxo",
-    enabled: config.checkout.oxxo?.enabled === true,
-  },
-  {
-    id: /** @type {PaymentMethodId} */ ("on_delivery"),
-    label: "Pago al recibir",
-    shortLabel: "Contra entrega",
-    description: "Paga en efectivo o transferencia al momento de la entrega o recolección.",
-    status: "pay_on_delivery",
-  },
-  {
-    id: /** @type {PaymentMethodId} */ ("whatsapp"),
-    label: "Continuar por WhatsApp",
+    id: /** @type {PaymentMethodId} */ ("cash_whatsapp"),
+    label: "Efectivo al entregar (por WhatsApp)",
     shortLabel: "WhatsApp",
-    description: "Opcional: si prefieres coordinar el pedido por chat en lugar de completar aquí.",
-    status: "whatsapp",
-    optionalChannel: true,
+    description: "Solo para pagos en efectivo al momento de entregar.",
+    status: "pay_cash_on_delivery",
   },
 ].filter((method) => method.enabled !== false)
 
-/**
- * @param {string} orderId
- */
-export function buildOxxoReference(orderId) {
-  const digits = String(orderId).replace(/\D/g, "").slice(-10).padStart(10, "0")
-  return `TGC${digits}`
-}
-
-/**
- * @param {string} orderId
- */
-export function getTransferInstructions(orderId) {
-  const bank = config.checkout.bankTransfer
-  return {
-    bank: bank.bank,
-    holder: bank.holder,
-    clabe: bank.clabe,
-    concept: orderId,
-    hint: bank.conceptHint,
-  }
+/** @param {string} id */
+export function getPaymentMethod(id) {
+  return PAYMENT_METHODS.find((method) => method.id === id) ?? null
 }

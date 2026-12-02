@@ -8,7 +8,7 @@ const zones = [
   },
   {
     title: "Pago como prefieras",
-    body: "Pagas al recibir tu pedido, o coordinas otra forma de pago con nosotros.",
+    body: "Paga en línea con tarjeta de crédito, débito o transferencia, o en efectivo al entregar.",
     tone: "bg-sky text-cream",
   },
   {

@@ -83,23 +83,91 @@ const config = {
       5: { start: "07:00", end: "20:00" },
       6: { start: "09:00", end: "20:00" },
     },
-    pickup: {
-      label: "Punto de entrega The Good Co.",
-      address: "Chihuahua, Chih. · CP 31216 (te confirmamos la ubicación exacta al agendar)",
-      notes: "Lleva tu número de pedido. El producto va refrigerado.",
-    },
-    // SPEI solo se ofrece si hay una CLABE real (18 dígitos) en NEXT_PUBLIC_CHECKOUT_CLABE.
-    bankTransfer: {
-      bank: process.env.NEXT_PUBLIC_CHECKOUT_BANK || "",
-      holder: process.env.NEXT_PUBLIC_CHECKOUT_HOLDER || "The Good Co.",
-      clabe: process.env.NEXT_PUBLIC_CHECKOUT_CLABE || "",
-      conceptHint: "Usa tu número de pedido como concepto",
-    },
-    // Oxxo requiere un procesador de pagos que genere referencias reales; apagado hasta integrarlo.
-    oxxo: {
-      enabled: false,
-      instructions:
-        "Te generamos una referencia para pagar en Oxxo. El pedido se prepara al confirmar el pago (hasta 24–48 h hábiles).",
+    // Puntos de entrega (recolección). Coordenadas tomadas de OpenStreetMap y fuentes públicas;
+    // `approximate: true` marca ubicaciones sin dirección exacta confirmada.
+    pickupNotes: "Te confirmamos hora y lugar exacto por mensaje. El producto va refrigerado.",
+    pickupPoints: [
+      {
+        id: "costco",
+        name: "Costco",
+        detail: "Calle María Montessori · CP 31115",
+        lat: 28.649093,
+        lng: -106.13083,
+      },
+      {
+        id: "fashion-mall",
+        name: "Fashion Mall",
+        detail: "Periférico de la Juventud 3400 · Quintas del Sol",
+        lat: 28.622724,
+        lng: -106.11492,
+      },
+      {
+        id: "paseo-central",
+        name: "Paseo Central",
+        detail: "Periférico de la Juventud",
+        lat: 28.630698,
+        lng: -106.12108,
+      },
+      {
+        id: "distrito-uno",
+        name: "Distrito Uno",
+        detail: "Zona Distrito Uno · ubicación aproximada",
+        lat: 28.661743,
+        lng: -106.12762,
+        approximate: true,
+      },
+      {
+        id: "alsuper-bosques",
+        name: "Alsuper Bosques",
+        detail: "Av. Valle Escondido 4510 · CP 31115",
+        lat: 28.651913,
+        lng: -106.138468,
+      },
+      {
+        id: "alsuper-tres-vias",
+        name: "Alsuper Tres Vías",
+        detail: "Av. de la Cantera 6901 · CP 31203",
+        lat: 28.646763,
+        lng: -106.115499,
+      },
+      {
+        id: "summit-wellness-club",
+        name: "Summit Wellness Club",
+        detail: "Periférico de la Juventud 2718 · CP 31215",
+        lat: 28.625946,
+        lng: -106.113333,
+      },
+      {
+        id: "ciudad-deportiva",
+        name: "Ciudad Deportiva",
+        detail: "Av. Tecnológico, entre Av. División del Norte y Pascual Orozco · CP 31200",
+        lat: 28.657925,
+        lng: -106.083408,
+      },
+      {
+        id: "plaza-del-angel",
+        name: "Plaza del Ángel (Zona centro)",
+        detail: "Aldama 901, Centro · CP 31000",
+        lat: 28.64001,
+        lng: -106.07252,
+      },
+      {
+        id: "tecmilenio",
+        name: "TecMilenio",
+        detail: "Calle Sexta y de la Llave 1803, Centro · CP 31000",
+        lat: 28.631661,
+        lng: -106.074343,
+      },
+    ],
+    // Pago en línea con Clip (tarjeta de crédito, débito o transferencia).
+    // El link es de monto libre: el cliente captura el monto y el número de pedido como concepto.
+    onlinePayment: {
+      provider: "clip",
+      label: "Clip",
+      url:
+        process.env.NEXT_PUBLIC_CLIP_PAYMENT_URL ||
+        "https://pago.clip.mx/v3/e90fb57e-0b92-4703-b5bd-48762f02055f",
+      methods: "tarjeta de crédito, débito o transferencia",
     },
   },
 
@@ -176,7 +244,7 @@ const config = {
         },
         {
           q: "¿Qué métodos de pago aceptan?",
-          a: "Al pedir en la página puedes pagar al recibir tu pedido. Por Instagram o WhatsApp también puedes coordinar transferencia u otras formas de pago acordadas.",
+          a: "Al pedir en línea puedes pagar con tarjeta de crédito, débito o transferencia. Si prefieres pagar en efectivo al momento de entregar, elige la opción de WhatsApp al final de tu compra.",
         },
         {
           q: "¿Hacen entregas en Chihuahua?",

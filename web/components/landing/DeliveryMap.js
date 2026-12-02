@@ -4,39 +4,97 @@ import { useEffect, useRef } from "react"
 import { DELIVERY_HUB, DELIVERY_RINGS } from "@/lib/delivery/zones"
 
 /**
+ * Mapa de zonas de entrega. Opcionalmente muestra puntos de entrega seleccionables.
+ *
  * @param {{
  *   destination?: { lat: number, lng: number, label?: string } | null,
  *   status?: 'idle' | 'free' | 'paid' | 'out_of_zone',
+ *   markers?: Array<{ id: string, name: string, detail?: string, lat: number, lng: number, approximate?: boolean }>,
+ *   selectedMarkerId?: string | null,
+ *   onMarkerSelect?: (id: string) => void,
  * }} props
  */
-export default function DeliveryMap({ destination = null, status = "idle" }) {
+export default function DeliveryMap({
+  destination = null,
+  status = "idle",
+  markers = [],
+  selectedMarkerId = null,
+  onMarkerSelect,
+}) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const leafletRef = useRef(null)
-  const overlayRef = useRef({ dest: null, line: null })
-  const latestRef = useRef({ destination, status })
+  const overlayRef = useRef({ dest: null, line: null, markers: null })
+  const latestRef = useRef({ destination, status, markers, selectedMarkerId, onMarkerSelect })
   const paintRef = useRef(() => {})
+  const markersFittedRef = useRef(false)
 
-  latestRef.current = { destination, status }
+  latestRef.current = { destination, status, markers, selectedMarkerId, onMarkerSelect }
 
   useEffect(() => {
     let cancelled = false
 
-    function paintDestination() {
+    function clearOverlays(map) {
+      const { dest, line, markers: markersLayer } = overlayRef.current
+      if (dest) map.removeLayer(dest)
+      if (line) map.removeLayer(line)
+      if (markersLayer) map.removeLayer(markersLayer)
+      overlayRef.current = { dest: null, line: null, markers: null }
+    }
+
+    function paint() {
       const map = mapRef.current
       const L = leafletRef.current
       if (!map || !L) return
 
-      const { destination: nextDestination, status: nextStatus } = latestRef.current
+      const {
+        destination: nextDestination,
+        status: nextStatus,
+        markers: nextMarkers,
+        selectedMarkerId: nextSelectedId,
+      } = latestRef.current
 
-      if (overlayRef.current.dest) {
-        map.removeLayer(overlayRef.current.dest)
-        overlayRef.current.dest = null
+      clearOverlays(map)
+
+      if (nextMarkers.length) {
+        const layer = L.layerGroup().addTo(map)
+        nextMarkers.forEach((point) => {
+          const selected = point.id === nextSelectedId
+          const marker = L.circleMarker([point.lat, point.lng], {
+            radius: selected ? 12 : 8,
+            color: "#1b4268",
+            weight: selected ? 3 : 2,
+            fillColor: selected ? "#ff4a4a" : "#ffb636",
+            fillOpacity: 1,
+          })
+          marker.bindTooltip(point.name, {
+            direction: "top",
+            offset: [0, -6],
+            permanent: selected,
+          })
+          marker.bindPopup(
+            `<strong>${point.name}</strong>${point.detail ? `<br/>${point.detail}` : ""}`
+          )
+          marker.on("click", () => latestRef.current.onMarkerSelect?.(point.id))
+          marker.addTo(layer)
+          if (selected) marker.bringToFront()
+        })
+        overlayRef.current.markers = layer
+
+        if (!markersFittedRef.current) {
+          const bounds = L.latLngBounds(nextMarkers.map((point) => [point.lat, point.lng]))
+          map.fitBounds(bounds.pad(0.25), { maxZoom: 13 })
+          markersFittedRef.current = true
+        }
+
+        const selected = nextMarkers.find((point) => point.id === nextSelectedId)
+        if (selected && !map.getBounds().contains([selected.lat, selected.lng])) {
+          map.panTo([selected.lat, selected.lng])
+        }
+        return
       }
-      if (overlayRef.current.line) {
-        map.removeLayer(overlayRef.current.line)
-        overlayRef.current.line = null
-      }
+
+      markersFittedRef.current = false
 
       if (!nextDestination?.lat || !nextDestination?.lng) {
         map.setView([DELIVERY_HUB.lat, DELIVERY_HUB.lng], 11)
@@ -69,7 +127,7 @@ export default function DeliveryMap({ destination = null, status = "idle" }) {
         }
       ).addTo(map)
 
-      overlayRef.current = { dest, line }
+      overlayRef.current = { dest, line, markers: null }
 
       if (nextStatus === "out_of_zone") {
         // Keep focus on Chihuahua coverage; far cities only get a pin if nearby enough.
@@ -84,7 +142,7 @@ export default function DeliveryMap({ destination = null, status = "idle" }) {
       dest.openPopup()
     }
 
-    paintRef.current = paintDestination
+    paintRef.current = paint
 
     async function init() {
       const L = (await import("leaflet")).default
@@ -133,7 +191,7 @@ export default function DeliveryMap({ destination = null, status = "idle" }) {
 
       leafletRef.current = L
       mapRef.current = map
-      paintDestination()
+      paint()
     }
 
     init()
@@ -145,20 +203,27 @@ export default function DeliveryMap({ destination = null, status = "idle" }) {
         mapRef.current = null
       }
       leafletRef.current = null
+      overlayRef.current = { dest: null, line: null, markers: null }
     }
   }, [])
 
   useEffect(() => {
     paintRef.current()
-  }, [destination, status])
+  }, [destination, status, markers, selectedMarkerId])
+
+  const hasMarkers = markers.length > 0
 
   return (
     <div className="overflow-hidden rounded-[1.5rem] border border-deep/10 bg-cream shadow-sm">
       <div
         ref={containerRef}
         className="h-72 w-full md:h-[22rem]"
-        role="img"
-        aria-label={`Mapa de zonas de entrega The Good Co. desde ${DELIVERY_HUB.label}`}
+        role="group"
+        aria-label={
+          hasMarkers
+            ? "Mapa de puntos de entrega. Usa las flechas para moverte y más o menos para acercar."
+            : `Mapa de zonas de entrega The Good Co. desde ${DELIVERY_HUB.label}. Usa las flechas para moverte y más o menos para acercar.`
+        }
       />
       <div className="flex flex-wrap gap-3 border-t border-deep/10 bg-white px-4 py-3 text-xs text-deep/70">
         {DELIVERY_RINGS.map((ring) => (
@@ -171,6 +236,21 @@ export default function DeliveryMap({ destination = null, status = "idle" }) {
             {ring.label}
           </span>
         ))}
+        {hasMarkers && (
+          <>
+            <span className="inline-flex items-center gap-1.5 font-bold text-deep">
+              <span
+                className="size-2.5 rounded-full border border-deep bg-yellow"
+                aria-hidden
+              />
+              Punto de entrega
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-bold text-deep">
+              <span className="size-2.5 rounded-full border border-deep bg-coral" aria-hidden />
+              Seleccionado
+            </span>
+          </>
+        )}
       </div>
     </div>
   )

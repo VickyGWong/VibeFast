@@ -16,8 +16,8 @@ export default function CheckoutPage() {
           Completa tu compra aquí
         </h1>
         <p className="mt-4 max-w-2xl text-deep/70">
-          Elige entrega o recolección, agenda tu horario y elige cómo pagar. WhatsApp solo si tú lo
-          decides.
+          Elige entrega a domicilio o un punto de entrega, agenda tu día y hora, y termina tu compra en
+          línea o por WhatsApp.
         </p>
         <div className="mt-10">
           <CheckoutForm />

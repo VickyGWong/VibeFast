@@ -16,8 +16,7 @@ export default function CarritoPage() {
           Tu pedido
         </h1>
         <p className="mt-4 max-w-2xl text-deep/75">
-          Ajusta cantidades y continúa con la compra. WhatsApp se habilita después de elegir entrega,
-          zona y horario.
+          Ajusta cantidades y continúa con la compra.
         </p>
         <div className="mt-10">
           <CartPageClient />
