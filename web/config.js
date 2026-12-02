@@ -67,6 +67,41 @@ const config = {
     },
   },
 
+  // Checkout en la página: entrega/recolección, horarios y pagos locales.
+  checkout: {
+    timezone: "America/Chihuahua",
+    slotMinutes: 60,
+    horizonDays: 14,
+    // 0 = domingo … 6 = sábado
+    windows: {
+      0: { start: "12:00", end: "17:00" },
+      1: { start: "07:00", end: "20:00" },
+      2: { start: "07:00", end: "20:00" },
+      3: { start: "07:00", end: "20:00" },
+      4: { start: "07:00", end: "20:00" },
+      5: { start: "07:00", end: "20:00" },
+      6: { start: "09:00", end: "20:00" },
+    },
+    pickup: {
+      label: "Punto de entrega The Good Co.",
+      address: "Chihuahua, Chih. · CP 31216 (te confirmamos la ubicación exacta al agendar)",
+      notes: "Lleva tu número de pedido. El producto va refrigerado.",
+    },
+    // SPEI solo se ofrece si hay una CLABE real (18 dígitos) en NEXT_PUBLIC_CHECKOUT_CLABE.
+    bankTransfer: {
+      bank: process.env.NEXT_PUBLIC_CHECKOUT_BANK || "",
+      holder: process.env.NEXT_PUBLIC_CHECKOUT_HOLDER || "The Good Co.",
+      clabe: process.env.NEXT_PUBLIC_CHECKOUT_CLABE || "",
+      conceptHint: "Usa tu número de pedido como concepto",
+    },
+    // Oxxo requiere un procesador de pagos que genere referencias reales; apagado hasta integrarlo.
+    oxxo: {
+      enabled: false,
+      instructions:
+        "Te generamos una referencia para pagar en Oxxo. El pedido se prepara al confirmar el pago (hasta 24–48 h hábiles).",
+    },
+  },
+
   ai: {
     chatModel: "gpt-4o-mini",
     structuredModel: "gpt-4o-mini",

@@ -3,12 +3,10 @@
 import Link from "next/link"
 import { Minus, Plus, ShoppingBag, X } from "lucide-react"
 import { useCart } from "@/lib/cart/CartProvider"
-import { formatPrice, getCartWhatsAppUrl } from "@/lib/whatsapp"
-import { trackWhatsAppGeneral } from "@/lib/analytics/track"
+import { formatPrice } from "@/lib/whatsapp"
 
 export default function CartDrawer() {
   const { items, count, totalCents, open, setOpen, updateQuantity, removeItem } = useCart()
-  const checkoutUrl = getCartWhatsAppUrl(items, totalCents)
 
   return (
     <>
@@ -68,7 +66,7 @@ export default function CartDrawer() {
                       <p className="font-display font-bold text-deep">{item.name}</p>
                       <p className="text-sm text-deep/60">
                         {item.size}
-                        {item.variantLabel ? ` · ${item.variantLabel}` : ""}
+                        {item.variantLabel && item.variantLabel !== item.size ? ` · ${item.variantLabel}` : ""}
                       </p>
                       <p className="mt-1 text-sm font-bold text-deep">
                         ${formatPrice(item.priceCents * item.quantity)} MXN
@@ -113,17 +111,19 @@ export default function CartDrawer() {
               <span>Total</span>
               <span>${formatPrice(totalCents)} MXN</span>
             </div>
-            <p className="mt-2 text-xs text-deep/60">
-              Coordinamos zona, horario y pago por WhatsApp. Los productos viajan refrigerados.
-            </p>
             <Link
-              href={checkoutUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="/compra"
               className="btn mt-4 min-h-12 w-full rounded-full bg-coral font-display font-bold text-cream hover:bg-coral/90"
-              onClick={() => trackWhatsAppGeneral("cart")}
+              onClick={() => setOpen(false)}
             >
-              Confirmar pedido por WhatsApp
+              Continuar con la compra
+            </Link>
+            <Link
+              href="/carrito"
+              className="btn mt-2 min-h-11 w-full rounded-full border-deep/15 bg-white font-ui font-bold text-deep"
+              onClick={() => setOpen(false)}
+            >
+              Ver mi carrito
             </Link>
           </div>
         )}
@@ -133,14 +133,13 @@ export default function CartDrawer() {
 }
 
 export function CartButton() {
-  const { count, setOpen } = useCart()
+  const { count } = useCart()
 
   return (
-    <button
-      type="button"
-      onClick={() => setOpen(true)}
+    <Link
+      href="/carrito"
       className="btn btn-ghost relative min-h-11 rounded-full px-3 text-deep"
-      aria-label={`Abrir pedido, ${count} productos`}
+      aria-label={`Abrir carrito, ${count} productos`}
     >
       <ShoppingBag className="size-5" />
       {count > 0 && (
@@ -148,6 +147,6 @@ export function CartButton() {
           {count}
         </span>
       )}
-    </button>
+    </Link>
   )
 }
