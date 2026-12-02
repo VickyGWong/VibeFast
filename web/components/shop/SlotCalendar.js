@@ -175,7 +175,7 @@ export default function SlotCalendar({
           Horarios · {daySlots[0]?.displayDate || selectedDate}
         </p>
         <div
-          className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4"
+          className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6"
           role="group"
           aria-labelledby="slots-title"
           onKeyDown={handleGridKeys}
@@ -202,7 +202,7 @@ export default function SlotCalendar({
                         : "cursor-not-allowed border-base-200 bg-base-200 text-deep/35 line-through"
                   }`}
                 >
-                  {slot.start}
+                  {slot.label}
                 </button>
               )
             })

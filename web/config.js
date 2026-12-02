@@ -71,7 +71,8 @@ const config = {
   // Checkout en la página: entrega/recolección, horarios y pagos locales.
   checkout: {
     timezone: "America/Chihuahua",
-    slotMinutes: 60,
+    // Cada opción es una hora de inicio fija (11:00 am, 11:15 am…), no un bloque.
+    slotMinutes: 15,
     horizonDays: 14,
     // 0 = domingo … 6 = sábado
     windows: {

@@ -795,8 +795,8 @@ export default function CheckoutForm() {
               </h2>
             </div>
             <p className="mt-2 text-sm text-deep/70">
-              Horario base: lun–vie 7:00–20:00 · sáb 9:00–20:00 · dom 12:00–17:00. Los espacios
-              bloqueados no aparecen disponibles.
+              Elige la hora de inicio, cada 15 minutos. Horario base: lun–vie 7:00 am–8:00 pm ·
+              sáb 9:00 am–8:00 pm · dom 12:00–5:00 pm. Los espacios bloqueados no aparecen.
             </p>
 
             <div id="field-slot" tabIndex={-1} className="focus:outline-none">

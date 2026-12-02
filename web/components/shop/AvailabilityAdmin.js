@@ -168,7 +168,7 @@ export default function AvailabilityAdmin() {
                       }
                     >
                       <span className="flex items-center justify-between gap-2 font-ui font-bold">
-                        {slot.start}
+                        {slot.label}
                         {slot.blocked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
                       </span>
                       <span className="mt-1 block text-[11px] uppercase tracking-wide opacity-70">

@@ -83,13 +83,13 @@ export default function DeliveryMap({
 
         if (!markersFittedRef.current) {
           const bounds = L.latLngBounds(nextMarkers.map((point) => [point.lat, point.lng]))
-          map.fitBounds(bounds.pad(0.25), { maxZoom: 13 })
+          map.fitBounds(bounds.pad(0.25), { maxZoom: 13, animate: false })
           markersFittedRef.current = true
         }
 
         const selected = nextMarkers.find((point) => point.id === nextSelectedId)
         if (selected && !map.getBounds().contains([selected.lat, selected.lng])) {
-          map.panTo([selected.lat, selected.lng])
+          map.panTo([selected.lat, selected.lng], { animate: false })
         }
         return
       }
@@ -97,7 +97,7 @@ export default function DeliveryMap({
       markersFittedRef.current = false
 
       if (!nextDestination?.lat || !nextDestination?.lng) {
-        map.setView([DELIVERY_HUB.lat, DELIVERY_HUB.lng], 11)
+        map.setView([DELIVERY_HUB.lat, DELIVERY_HUB.lng], 11, { animate: false })
         return
       }
 
@@ -131,13 +131,13 @@ export default function DeliveryMap({
 
       if (nextStatus === "out_of_zone") {
         // Keep focus on Chihuahua coverage; far cities only get a pin if nearby enough.
-        map.setView([DELIVERY_HUB.lat, DELIVERY_HUB.lng], 11)
+        map.setView([DELIVERY_HUB.lat, DELIVERY_HUB.lng], 11, { animate: false })
       } else {
         const bounds = L.latLngBounds([
           [DELIVERY_HUB.lat, DELIVERY_HUB.lng],
           [nextDestination.lat, nextDestination.lng],
         ])
-        map.fitBounds(bounds.pad(0.35), { maxZoom: 13 })
+        map.fitBounds(bounds.pad(0.35), { maxZoom: 13, animate: false })
       }
       dest.openPopup()
     }
@@ -161,6 +161,7 @@ export default function DeliveryMap({
       const map = L.map(containerRef.current, {
         scrollWheelZoom: false,
         zoomControl: true,
+        zoomAnimation: false,
       }).setView([DELIVERY_HUB.lat, DELIVERY_HUB.lng], 11)
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -199,6 +200,7 @@ export default function DeliveryMap({
     return () => {
       cancelled = true
       if (mapRef.current) {
+        mapRef.current.stop()
         mapRef.current.remove()
         mapRef.current = null
       }
