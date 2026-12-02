@@ -1,9 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { MessageCircle } from "lucide-react"
+import { MessageCircle, ShoppingBag } from "lucide-react"
 import { getGeneralWhatsAppUrl } from "@/lib/whatsapp"
-import { trackWhatsAppGeneral } from "@/lib/analytics/track"
+import { trackEvent, trackWhatsAppGeneral } from "@/lib/analytics/track"
 
 /**
  * @param {{ source?: string, className?: string, label?: string }} props
@@ -11,7 +11,7 @@ import { trackWhatsAppGeneral } from "@/lib/analytics/track"
 export default function WhatsAppButton({
   source = "general",
   className = "",
-  label = "Pedir por WhatsApp",
+  label = "WhatsApp",
 }) {
   const url = getGeneralWhatsAppUrl()
 
@@ -30,18 +30,14 @@ export default function WhatsAppButton({
 }
 
 export function WhatsAppFab() {
-  const url = getGeneralWhatsAppUrl()
-
   return (
     <Link
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label="Pedir por WhatsApp"
+      href="/#haz-tu-pedido"
+      aria-label="Haz tu pedido"
       className="btn btn-circle fixed bottom-5 right-5 z-50 size-14 border-0 bg-yellow text-deep shadow-lg hover:bg-yellow/85 md:hidden"
-      onClick={() => trackWhatsAppGeneral("fab_mobile")}
+      onClick={() => trackEvent("order_fab_click", { source: "fab_mobile" })}
     >
-      <MessageCircle className="size-7" />
+      <ShoppingBag className="size-7" />
     </Link>
   )
 }

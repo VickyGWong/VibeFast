@@ -1,7 +1,6 @@
 import Link from "next/link"
-import { CreditCard, MapPin } from "lucide-react"
+import { CreditCard, MapPin, ShoppingBag } from "lucide-react"
 import config from "@/config"
-import WhatsAppButton from "@/components/landing/WhatsAppButton"
 
 export default function PurchaseSteps() {
   const { eyebrow, title, subtitle, intro, steps } = config.landing.purchaseSteps
@@ -50,13 +49,19 @@ export default function PurchaseSteps() {
             <MapPin className="size-4" aria-hidden />
             Revisa si llegamos a tu zona
           </Link>
-          <WhatsAppButton source="purchase_steps" label="WhatsApp" />
+          <Link
+            href="/#haz-tu-pedido"
+            className="btn min-h-11 gap-2 rounded-full border-0 bg-yellow px-5 font-ui font-bold text-deep hover:bg-yellow/85"
+          >
+            <ShoppingBag className="size-4" aria-hidden />
+            Haz tu pedido
+          </Link>
           <Link
             href="/#productos"
             className="btn min-h-11 gap-2 rounded-full border-0 bg-deep px-5 font-ui font-bold text-cream hover:bg-deep/90"
           >
             <CreditCard className="size-4" aria-hidden />
-            Mercado Pago
+            Comprar en línea
           </Link>
         </div>
       </div>

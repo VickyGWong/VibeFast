@@ -1,6 +1,7 @@
 import Hero from "@/components/landing/Hero"
 import KnowledgeCarousel from "@/components/landing/KnowledgeCarousel"
 import PurchaseSteps from "@/components/landing/PurchaseSteps"
+import OrderChannels from "@/components/landing/OrderChannels"
 import LandingCatalog from "@/components/landing/LandingCatalog"
 import KefirSpotlight from "@/components/landing/KefirSpotlight"
 import FermentComparison from "@/components/landing/FermentComparison"
@@ -24,6 +25,7 @@ export default async function HomePage() {
       <Hero />
       <KnowledgeCarousel />
       <PurchaseSteps />
+      <OrderChannels />
       <LandingCatalog products={products} />
       <DeliverySection />
       <KefirSpotlight />

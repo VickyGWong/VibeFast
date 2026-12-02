@@ -42,13 +42,22 @@ export default function ContactSection() {
         <div>
           <p className="font-display text-xs font-bold uppercase tracking-[0.18em] text-sky">Contacto</p>
           <h2 className="font-display mt-3 text-3xl font-bold text-deep md:text-5xl">
-            Hablemos por WhatsApp
+            Hablemos por Instagram
           </h2>
           <p className="mt-4 max-w-md leading-relaxed text-deep/70">
             Te ofrecemos una atención cercana y personalizada: resolvemos dudas, te orientamos
             según lo que buscas y coordinamos tu pedido con calma.
           </p>
-          <div className="mt-8">
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link
+              href={config.contact.instagramDm}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn min-h-11 gap-2 rounded-full border-0 bg-deep px-6 font-ui font-bold text-cream hover:bg-deep/90"
+            >
+              <Instagram className="size-5" aria-hidden />
+              Instagram
+            </Link>
             <WhatsAppButton source="contact" label="WhatsApp" />
           </div>
         </div>

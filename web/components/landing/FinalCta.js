@@ -1,6 +1,6 @@
 import Link from "next/link"
+import { ShoppingBag } from "lucide-react"
 import config from "@/config"
-import WhatsAppButton from "@/components/landing/WhatsAppButton"
 
 export default function FinalCta() {
   const { eyebrow, title, subtitle, cta, ctaOnline } = config.landing.finalCta
@@ -22,12 +22,14 @@ export default function FinalCta() {
               {ctaOnline.label}
             </Link>
           )}
-          {cta.href === "whatsapp" && (
-            <WhatsAppButton
-              source="final_cta"
-              label="Pedir por WhatsApp"
-              className="btn-lg"
-            />
+          {cta && (
+            <Link
+              href={cta.href}
+              className="btn btn-lg min-h-12 gap-2 rounded-full border-0 bg-yellow font-ui font-bold text-deep hover:bg-yellow/85"
+            >
+              <ShoppingBag className="size-5" aria-hidden />
+              {cta.label}
+            </Link>
           )}
         </div>
       </div>

@@ -8,7 +8,7 @@ const zones = [
   },
   {
     title: "Pago como prefieras",
-    body: "Puedes pagar en línea con Mercado Pago o confirmar el pedido al coordinar la entrega.",
+    body: "Pagas al recibir tu pedido, o coordinas otra forma de pago con nosotros.",
     tone: "bg-sky text-cream",
   },
   {
