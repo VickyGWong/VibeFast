@@ -261,6 +261,7 @@ const config = {
             { label: "Historia", href: "/#historia" },
             { label: "Contacto", href: "/#contacto" },
             { label: "FAQ", href: "/#faq" },
+            { label: "Studio de contenido", href: "/studio/contenido" },
             { label: "Retroalimentación", href: "/retroalimentacion" },
           ],
         },
