@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { CreditCard, MapPin, ShoppingBag } from "lucide-react"
+import { MapPin, ShoppingBag } from "lucide-react"
 import config from "@/config"
 
 export default function PurchaseSteps() {
@@ -55,13 +55,6 @@ export default function PurchaseSteps() {
           >
             <ShoppingBag className="size-4" aria-hidden />
             Haz tu pedido
-          </Link>
-          <Link
-            href="/#productos"
-            className="btn min-h-11 gap-2 rounded-full border-0 bg-deep px-5 font-ui font-bold text-cream hover:bg-deep/90"
-          >
-            <CreditCard className="size-4" aria-hidden />
-            Comprar en línea
           </Link>
         </div>
       </div>

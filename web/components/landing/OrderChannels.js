@@ -96,7 +96,7 @@ export default function OrderChannels() {
               onClick={() => trackEvent("online_order_click", { source: "order_channels" })}
               className="btn mt-7 min-h-12 w-full gap-2 rounded-full border-0 bg-yellow px-6 font-ui font-bold text-deep hover:bg-yellow/85 sm:w-fit"
             >
-              Comprar en línea
+              Ver productos
               <ArrowRight className="size-4" aria-hidden />
             </Link>
           </article>

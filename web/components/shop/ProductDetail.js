@@ -2,15 +2,13 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, CreditCard, MessageCircle, Minus, Plus } from "lucide-react"
-import config from "@/config"
+import { ArrowLeft, MessageCircle, Minus, Plus } from "lucide-react"
 import ProductImage from "@/components/landing/ProductImage"
 import AddToCartButton from "@/components/shop/AddToCartButton"
 import { categoryDetails, categoryLabels } from "@/data/products"
 import { formatPrice, getProductWhatsAppUrl } from "@/lib/whatsapp"
-import { getCheckoutUrl, hasOnlineCheckout } from "@/lib/payments/checkout"
 import { isSizeVariant, resolvePriceCents, resolveSize } from "@/lib/products/pricing"
-import { trackBeginCheckout, trackVariantSelect, trackWhatsAppProduct } from "@/lib/analytics/track"
+import { trackVariantSelect, trackWhatsAppProduct } from "@/lib/analytics/track"
 
 /**
  * @param {{ product: import('@/data/products').Product, related: import('@/data/products').Product[] }} props
@@ -22,9 +20,6 @@ export default function ProductDetail({ product, related }) {
   const price = formatPrice(resolvePriceCents(product, selectedVariant))
   const size = resolveSize(product, selectedVariant)
   const whatsappUrl = getProductWhatsAppUrl(product, selectedVariant, quantity)
-  const checkoutUrl = getCheckoutUrl(product, selectedVariant)
-  const onlineAvailable = hasOnlineCheckout(product, selectedVariant)
-  const paymentsEnabled = config.features.payments && config.payments?.enabled
   const comingSoon = Boolean(product.comingSoon)
   const usesSizeVariants = product.variants.some((variant) => isSizeVariant(variant))
 
@@ -134,18 +129,6 @@ export default function ProductDetail({ product, related }) {
               ) : (
                 <>
                   <AddToCartButton product={product} variant={selectedVariant} quantity={quantity} />
-                  {paymentsEnabled && onlineAvailable && (
-                    <Link
-                      href={checkoutUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-primary min-h-11 gap-2 rounded-full font-display font-bold"
-                      onClick={() => trackBeginCheckout(product, selectedVariant)}
-                    >
-                      <CreditCard className="size-5" />
-                      Comprar esta botella en línea
-                    </Link>
-                  )}
                   <Link
                     href={whatsappUrl}
                     target="_blank"
