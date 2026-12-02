@@ -10,14 +10,14 @@ const instagramSteps = [
   "Escríbenos por mensaje directo a nuestro Instagram.",
   "Cuéntanos qué productos quieres y tu colonia o código postal.",
   "Te confirmamos disponibilidad, costo de envío y horario de entrega.",
-  "Pagas como acordemos (transferencia o efectivo al recibir) y listo.",
+  "Pagas como acordemos (transferencia o efectivo al entregar) y listo.",
 ]
 
 const onlineSteps = [
   "Elige tus fermentos en el catálogo y agrégalos a tu pedido.",
   "Revisa tu carrito y toca Continuar con la compra.",
   "Elige entrega a domicilio o recolección y escoge día y hora en el calendario.",
-  "Confirma tu pedido y paga al recibirlo.",
+  "Confirma y paga con tarjeta de crédito, débito o transferencia.",
 ]
 
 export default function OrderChannels() {
@@ -96,7 +96,7 @@ export default function OrderChannels() {
               onClick={() => trackEvent("online_order_click", { source: "order_channels" })}
               className="btn mt-7 min-h-12 w-full gap-2 rounded-full border-0 bg-yellow px-6 font-ui font-bold text-deep hover:bg-yellow/85 sm:w-fit"
             >
-              Comprar en línea
+              Ver productos
               <ArrowRight className="size-4" aria-hidden />
             </Link>
           </article>

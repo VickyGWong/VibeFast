@@ -2,18 +2,12 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { CreditCard, MessageCircle, Star } from "lucide-react"
-import config from "@/config"
+import { MessageCircle, Star } from "lucide-react"
 import ProductImage from "@/components/landing/ProductImage"
 import AddToCartButton from "@/components/shop/AddToCartButton"
 import { formatPrice, getProductWhatsAppUrl } from "@/lib/whatsapp"
-import { getCheckoutUrl, hasOnlineCheckout } from "@/lib/payments/checkout"
 import { isSizeVariant, resolvePriceCents, resolveSize } from "@/lib/products/pricing"
-import {
-  trackBeginCheckout,
-  trackVariantSelect,
-  trackWhatsAppProduct,
-} from "@/lib/analytics/track"
+import { trackVariantSelect, trackWhatsAppProduct } from "@/lib/analytics/track"
 
 const categoryTheme = {
   kefir: {
@@ -44,9 +38,6 @@ export default function ProductCard({ product, featured = false }) {
   const price = formatPrice(resolvePriceCents(product, selectedVariant))
   const size = resolveSize(product, selectedVariant)
   const whatsappUrl = getProductWhatsAppUrl(product, selectedVariant)
-  const checkoutUrl = getCheckoutUrl(product, selectedVariant)
-  const onlineAvailable = hasOnlineCheckout(product, selectedVariant)
-  const paymentsEnabled = config.features.payments && config.payments?.enabled
   const theme = categoryTheme[product.category] ?? categoryTheme.kefir
   const comingSoon = Boolean(product.comingSoon)
   const usesSizeVariants = product.variants.some((variant) => isSizeVariant(variant))
@@ -93,30 +84,6 @@ export default function ProductCard({ product, featured = false }) {
         variant={selectedVariant}
         className="w-full"
       />
-      {paymentsEnabled && (
-        onlineAvailable ? (
-          <Link
-            href={checkoutUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-primary min-h-11 w-full gap-2 rounded-full font-ui font-bold"
-            onClick={() => trackBeginCheckout(product, selectedVariant)}
-          >
-            <CreditCard className="size-4" />
-            Comprar en línea
-          </Link>
-        ) : (
-          <button
-            type="button"
-            disabled
-            title="Configura el link de Mercado Pago en config.payments.links"
-            className="btn btn-primary btn-disabled min-h-11 w-full gap-2 rounded-full font-ui font-bold opacity-60"
-          >
-            <CreditCard className="size-4" />
-            Comprar en línea
-          </button>
-        )
-      )}
       <Link
         href={whatsappUrl}
         target="_blank"

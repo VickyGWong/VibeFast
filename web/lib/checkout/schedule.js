@@ -19,6 +19,17 @@ export function timeToMinutes(hhmm) {
 }
 
 /**
+ * Hora de inicio para mostrar al cliente: "11:00 am", "1:15 pm".
+ * @param {string} hhmm
+ */
+export function formatTimeLabel(hhmm) {
+  const [hours, minutes] = String(hhmm).split(":").map(Number)
+  const period = hours >= 12 ? "pm" : "am"
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12
+  return `${hour12}:${String(minutes).padStart(2, "0")} ${period}`
+}
+
+/**
  * @param {number} minutes
  */
 export function minutesToTime(minutes) {
@@ -158,7 +169,7 @@ export function annotateSlots(
       blocked: isBlocked,
       booked: isBooked,
       available,
-      label: `${slot.start} – ${slot.end}`,
+      label: formatTimeLabel(slot.start),
       displayDate: formatDisplayDate(slot.dateKey),
     }
   })

@@ -83,7 +83,7 @@ export default function CartPageClient() {
           <span>${formatPrice(totalCents)} MXN</span>
         </div>
         <p className="mt-3 text-xs text-deep/60">
-          En el siguiente paso eliges entrega, zona y horario. WhatsApp solo se habilita al final.
+          En el siguiente paso eliges entrega o punto de entrega, y tu día y hora.
         </p>
         <Link
           href="/compra"
