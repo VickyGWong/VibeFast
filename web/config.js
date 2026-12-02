@@ -7,7 +7,7 @@ const config = {
   app: {
     name: "The Good Co.",
     description:
-      "Compra kéfir, kombucha y tíbicos artesanales de The Good Co. en Chihuahua. Pago en línea con Mercado Pago o pedido por WhatsApp.",
+      "Compra kéfir, kombucha y tíbicos artesanales de The Good Co. en Chihuahua. Pedido en línea, por Instagram o por WhatsApp.",
     seoTitle: "The Good Co. | Kéfir, kombucha y tíbicos en Chihuahua",
     domain: "thegoodco.com.mx",
     locale: "es",
@@ -158,7 +158,7 @@ const config = {
       },
       steps: [
         { number: "01", title: "Elige", body: "Selecciona producto y variante (endulzado o sin endulzar, cuando aplique)." },
-        { number: "02", title: "Paga o escribe", body: "Compra en línea con Mercado Pago o escríbenos por Instagram para armar tu pedido." },
+        { number: "02", title: "Paga o escribe", body: "Agrega tus productos y compra en línea, o escríbenos por Instagram para armar tu pedido." },
         {
           number: "03",
           title: "Confirma",
@@ -172,11 +172,11 @@ const config = {
       items: [
         {
           q: "¿Cómo hago mi pedido?",
-          a: "Toca «Haz tu pedido» y elige: por Instagram (@co.thegood, atención personalizada), en línea con Mercado Pago desde el catálogo, o por WhatsApp si lo prefieres (la respuesta puede tardar más).",
+          a: "Toca «Haz tu pedido» y elige: por Instagram (@co.thegood, atención personalizada), en línea desde la página (agregas al carrito, eliges entrega, día y hora), o por WhatsApp si lo prefieres (la respuesta puede tardar más).",
         },
         {
           q: "¿Qué métodos de pago aceptan?",
-          a: "En línea aceptamos Mercado Pago (sin costo mensual de plataforma; solo comisión por venta). Por Instagram o WhatsApp también puedes coordinar transferencia u otras formas de pago acordadas.",
+          a: "Al pedir en la página puedes pagar al recibir tu pedido. Por Instagram o WhatsApp también puedes coordinar transferencia u otras formas de pago acordadas.",
         },
         {
           q: "¿Hacen entregas en Chihuahua?",
@@ -192,11 +192,11 @@ const config = {
         },
         {
           q: "¿Puedo pedir kéfir sin endulzar?",
-          a: "Sí. En kéfir natural, de fresa y de mango puedes elegir la variante endulzada o sin endulzar en la ficha del producto o antes de mandar tu WhatsApp.",
+          a: "Sí. En kéfir natural, de fresa y de mango puedes elegir la variante endulzada o sin endulzar en la ficha del producto o al armar tu pedido.",
         },
         {
           q: "¿Puedo armar un pedido con varias botellas?",
-          a: "Sí. Toca «Agregar al pedido» en cada producto, revisa tu carrito y confirma todo junto por WhatsApp. Así coordinamos una sola entrega.",
+          a: "Sí. Toca «Agregar al pedido» en cada producto, revisa tu carrito y completa todo en una sola compra. Así coordinamos una sola entrega.",
         },
       ],
     },
@@ -237,7 +237,7 @@ const config = {
       eyebrow: "¿Listo para probar?",
       title: "Tu próximo fermento favorito te espera.",
       subtitle:
-        "Compra en línea con Mercado Pago o escríbenos por Instagram. Te ayudamos a elegir el fermento perfecto.",
+        "Compra en línea o escríbenos por Instagram. Te ayudamos a elegir el fermento perfecto.",
       cta: { label: "Haz tu pedido", href: "/#haz-tu-pedido" },
       ctaOnline: { label: "Ver catálogo", href: "#productos" },
     },

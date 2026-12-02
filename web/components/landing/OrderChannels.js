@@ -15,9 +15,9 @@ const instagramSteps = [
 
 const onlineSteps = [
   "Elige tus fermentos en el catálogo y agrégalos a tu pedido.",
-  "Revisa si llegamos a tu zona en la sección Entrega.",
-  "Paga en línea de forma segura con Mercado Pago.",
-  "Te confirmamos la entrega o recolección de tu pedido.",
+  "Revisa tu carrito y toca Continuar con la compra.",
+  "Elige entrega a domicilio o recolección y escoge día y hora en el calendario.",
+  "Confirma tu pedido y paga al recibirlo.",
 ]
 
 export default function OrderChannels() {
