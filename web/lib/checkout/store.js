@@ -102,9 +102,31 @@ export async function saveOrder(order) {
   return order
 }
 
+/**
+ * @param {string} id
+ * @param {Record<string, unknown>} patch
+ */
+export async function updateOrder(id, patch) {
+  const store = await readStore()
+  const index = store.orders.findIndex((order) => order.id === id)
+  if (index < 0) return null
+  store.orders[index] = { ...store.orders[index], ...patch }
+  await writeStore(store)
+  return store.orders[index]
+}
+
+/** @param {string} chargeId */
+export async function getOrderByChargeId(chargeId) {
+  const store = await readStore()
+  return store.orders.find((order) => order.payment?.chargeId === chargeId) ?? null
+}
+
+const RELEASED_PAYMENT = new Set(["failed", "cancelled", "expired"])
+
 export async function listBookedSlotIds() {
   const store = await readStore()
   return store.orders
+    .filter((order) => order.status !== "cancelled" && !RELEASED_PAYMENT.has(order.paymentStatus))
     .map((order) => order.slotId)
     .filter((id) => typeof id === "string" && id.length > 0)
 }

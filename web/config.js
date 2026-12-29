@@ -160,15 +160,9 @@ const config = {
         lng: -106.074343,
       },
     ],
-    // Pago en línea con Clip (tarjeta de crédito, débito o transferencia).
-    // El link es de monto libre: el cliente captura el monto y el número de pedido como concepto.
-    onlinePayment: {
-      provider: "clip",
-      label: "Clip",
-      url:
-        process.env.NEXT_PUBLIC_CLIP_PAYMENT_URL ||
-        "https://pago.clip.mx/v3/e90fb57e-0b92-4703-b5bd-48762f02055f",
-      methods: "tarjeta de crédito, débito o transferencia",
+    // OpenPay: tarjeta y SPEI. Las llaves viven en variables de entorno, nunca en este archivo.
+    openpay: {
+      speiHours: 24,
     },
   },
 
