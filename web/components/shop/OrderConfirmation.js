@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { CheckCircle2, Copy, CreditCard, MessageCircle } from "lucide-react"
 import config from "@/config"
-import { getOrderWhatsAppUrl, getPaidWhatsAppUrl } from "@/lib/checkout/orderMessage"
+import { getOrderWhatsAppUrl } from "@/lib/checkout/orderMessage"
 import { formatPrice, getGeneralWhatsAppUrl } from "@/lib/whatsapp"
 
 function CopyButton({ value, label }) {
@@ -33,6 +33,29 @@ function CopyButton({ value, label }) {
   )
 }
 
+function formatDue(value) {
+  if (!value) return ""
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  return new Intl.DateTimeFormat("es-MX", {
+    timeZone: config.checkout.timezone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date)
+}
+
+function SpeiRow({ label, value, copyLabel }) {
+  if (!value) return null
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2">
+      <span>
+        {label}: <strong>{value}</strong>
+      </span>
+      <CopyButton value={String(value)} label={copyLabel} />
+    </li>
+  )
+}
+
 /**
  * @param {{ orderId: string, serverOrder: Record<string, any> | null }} props
  */
@@ -42,15 +65,54 @@ export default function OrderConfirmation({ orderId, serverOrder }) {
   const headingRef = useRef(null)
 
   useEffect(() => {
-    if (serverOrder) return
-    try {
-      const raw = localStorage.getItem(`tgc-order-${orderId}`)
-      if (raw) setOrder(JSON.parse(raw))
-    } catch {
-      // Sin acceso al almacenamiento local: se muestra el aviso de pedido no encontrado.
+    let cancelled = false
+
+    async function load() {
+      try {
+        const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}`)
+        const data = await response.json()
+        if (!cancelled && response.ok && data.ok) {
+          setOrder(data.order)
+          setReady(true)
+          return
+        }
+      } catch {
+        // Si el servidor no responde, usamos la copia local del pedido.
+      }
+
+      if (!serverOrder) {
+        try {
+          const raw = localStorage.getItem(`tgc-order-${orderId}`)
+          if (raw && !cancelled) setOrder(JSON.parse(raw))
+        } catch {
+          // Sin acceso al almacenamiento local: se muestra el aviso de pedido no encontrado.
+        }
+      }
+      if (!cancelled) setReady(true)
     }
-    setReady(true)
+
+    load()
+    return () => {
+      cancelled = true
+    }
   }, [orderId, serverOrder])
+
+  useEffect(() => {
+    if (!order || order.paymentStatus === "paid" || order.paymentMethod === "cash_whatsapp") return
+    if (order.paymentMethod !== "spei" && order.paymentMethod !== "card") return
+
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}`)
+        const data = await response.json()
+        if (response.ok && data.ok) setOrder(data.order)
+      } catch {
+        // El siguiente intervalo vuelve a intentar.
+      }
+    }, 8000)
+
+    return () => clearInterval(timer)
+  }, [order, orderId])
 
   useEffect(() => {
     if (ready) headingRef.current?.focus()
@@ -89,8 +151,10 @@ export default function OrderConfirmation({ orderId, serverOrder }) {
     )
   }
 
-  const online = order.paymentMethod === "online"
   const totalLabel = `$${formatPrice(order.totalCents)} MXN`
+  const paid = order.paymentStatus === "paid"
+  const failed = order.paymentStatus === "failed" || order.paymentStatus === "cancelled"
+  const payment = order.payment || {}
 
   return (
     <section className="bg-cream py-12 md:py-16">
@@ -104,59 +168,69 @@ export default function OrderConfirmation({ orderId, serverOrder }) {
             tabIndex={-1}
             className="font-display mt-5 text-3xl font-bold text-deep focus:outline-none md:text-4xl"
           >
-            ¡Pedido recibido!
+            {failed ? "El pago no se completó" : paid ? "¡Pago recibido!" : "¡Pedido recibido!"}
           </h1>
           <p className="mt-3 text-deep/75">
             Número de pedido: <strong className="text-deep">{order.id}</strong>
           </p>
 
-          {online ? (
+          {order.paymentMethod === "card" && (
             <div className="mt-6 rounded-2xl border border-sky/30 bg-sky/10 p-5">
-              <h2 className="font-display text-xl font-bold text-deep">Falta un paso: paga en línea</h2>
+              <h2 className="font-display text-xl font-bold text-deep">
+                {paid ? "Tu tarjeta ya se cobró" : failed ? "No pudimos cobrar la tarjeta" : "Estamos confirmando tu pago"}
+              </h2>
               <p className="mt-1 text-sm text-deep/70">
-                Puedes pagar con {config.checkout.onlinePayment.methods}.
+                {paid
+                  ? `Cobramos ${totalLabel}${payment.cardLast4 ? ` a la tarjeta terminada en ${payment.cardLast4}` : ""}.`
+                  : failed
+                    ? "Puedes volver a intentar la compra con otra tarjeta o con SPEI."
+                    : "Si tu banco pidió verificar la compra, al terminar te regresamos a esta página."}
               </p>
-              <ol className="mt-4 space-y-3 text-sm text-deep/85">
-                <li>1. Toca “Pagar en línea”: se abre {config.checkout.onlinePayment.label} en otra pestaña.</li>
-                <li className="flex flex-wrap items-center gap-2">
-                  <span>
-                    2. En monto escribe <strong>{totalLabel}</strong>
-                  </span>
-                  <CopyButton value={(order.totalCents / 100).toFixed(2)} label="Copiar el monto" />
-                </li>
-                <li className="flex flex-wrap items-center gap-2">
-                  <span>
-                    3. En concepto escribe <strong>{order.id}</strong>
-                  </span>
-                  <CopyButton value={order.id} label="Copiar el número de pedido" />
-                </li>
-                <li>4. Elige tarjeta de crédito, débito o transferencia y paga.</li>
-              </ol>
-              <div className="mt-5 flex flex-wrap gap-3">
-                <Link
-                  href={config.checkout.onlinePayment.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn min-h-12 gap-2 rounded-full border-0 bg-coral font-display font-bold text-cream hover:bg-coral/90"
+              {!paid && !failed && payment.redirectUrl && (
+                <a
+                  href={payment.redirectUrl}
+                  className="btn mt-4 min-h-12 gap-2 rounded-full border-0 bg-coral font-display font-bold text-cream hover:bg-coral/90"
                 >
                   <CreditCard className="size-5" aria-hidden />
-                  Pagar en línea
-                </Link>
-                <Link
-                  href={getPaidWhatsAppUrl(order)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn min-h-12 gap-2 rounded-full border-deep/20 bg-white font-ui font-bold text-deep"
-                >
-                  <MessageCircle className="size-4" aria-hidden />
-                  Ya pagué: avisar por WhatsApp
-                </Link>
-              </div>
-              <p className="mt-3 text-xs text-deep/60">
-                Tu pedido se confirma cuando recibimos tu pago.
-              </p>
+                  Verificar el pago
+                </a>
+              )}
             </div>
-          ) : (
+          )}
+
+          {order.paymentMethod === "spei" && (
+            <div className="mt-6 rounded-2xl border border-sky/30 bg-sky/10 p-5">
+              <h2 className="font-display text-xl font-bold text-deep">
+                {paid ? "Ya recibimos tu transferencia" : "Transfiere el total exacto"}
+              </h2>
+              {paid ? (
+                <p className="mt-1 text-sm text-deep/70">Confirmamos el pago de {totalLabel}.</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-sm text-deep/70">
+                    Usa estos datos en la app de tu banco. El pedido se confirma cuando llega la transferencia.
+                  </p>
+                  <ul className="mt-4 space-y-3 text-sm text-deep/85">
+                    <SpeiRow label="Banco" value={payment.bank} copyLabel="Copiar el banco" />
+                    <SpeiRow label="CLABE" value={payment.clabe} copyLabel="Copiar la CLABE" />
+                    <SpeiRow label="Convenio CIE" value={payment.agreement} copyLabel="Copiar el convenio" />
+                    <SpeiRow label="Referencia" value={payment.reference} copyLabel="Copiar la referencia" />
+                    <SpeiRow label="Monto" value={(order.totalCents / 100).toFixed(2)} copyLabel="Copiar el monto" />
+                    {payment.dueAt && (
+                      <li>
+                        Fecha límite: <strong>{formatDue(payment.dueAt)}</strong>
+                      </li>
+                    )}
+                  </ul>
+                  <p className="mt-3 text-xs text-deep/60">
+                    En concepto o referencia numérica pon los 20 dígitos de la referencia. El convenio CIE es para pagar desde BBVA.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
+          {order.paymentMethod === "cash_whatsapp" && (
             <div className="mt-6 rounded-2xl border border-yellow/40 bg-yellow/15 p-5">
               <h2 className="font-display text-xl font-bold text-deep">
                 Último paso: envía tu pedido por WhatsApp

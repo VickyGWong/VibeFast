@@ -3,7 +3,15 @@ import config from "@/config"
 import { POST as checkDeliveryZone } from "@/app/api/delivery/check/route"
 import { annotateSlots, formatDateKey, generateBaseSlots, parseSlotId } from "@/lib/checkout/schedule"
 import { getPaymentMethod } from "@/lib/checkout/payments"
-import { listBlockedSlots, listBookedSlotIds, saveOrder } from "@/lib/checkout/store"
+import { listBlockedSlots, listBookedSlotIds, saveOrder, updateOrder } from "@/lib/checkout/store"
+import {
+  createCardCharge,
+  createSpeiCharge,
+  friendlyOpenPayError,
+  isOpenPayConfigured,
+  pesosFromCents,
+  splitCustomerName,
+} from "@/lib/openpay/server"
 import {
   buildAddressLine,
   emailError,
@@ -89,6 +97,18 @@ async function quoteDeliveryForPostalCode(postalCode) {
     })
   )
   return response.json()
+}
+
+async function notifyOwner(order) {
+  try {
+    await sendEmail({
+      to: config.email.supportEmail,
+      subject: `Nuevo pedido ${order.id} — $${formatPrice(order.totalCents)} MXN`,
+      body: buildOwnerEmail(order),
+    })
+  } catch (emailFailure) {
+    console.error("[orders] aviso por correo", emailFailure)
+  }
 }
 
 function buildOwnerEmail(order) {
@@ -216,10 +236,24 @@ export async function POST(request) {
     const id = createOrderId()
     const { dateKey, start } = parseSlotId(slotId)
 
+    if ((method.id === "card" || method.id === "spei") && !isOpenPayConfigured()) {
+      return fail("El pago en línea no está disponible en este momento.", 503, "channel")
+    }
+    if ((method.id === "card" || method.id === "spei") && !customer.email) {
+      return fail("Para pagar con tarjeta o SPEI necesitamos tu correo.", 400, "email")
+    }
+    if (method.id === "card" && !String(body?.payment?.tokenId || "").trim()) {
+      return fail("No pudimos leer la tarjeta. Revisa los datos e intenta de nuevo.", 400, "card")
+    }
+    if (method.id === "card" && String(body?.payment?.deviceSessionId || "").trim().length < 32) {
+      return fail("No pudimos preparar la verificación del pago. Recarga la página e intenta de nuevo.", 400, "card")
+    }
+
     const order = {
       id,
       createdAt: new Date().toISOString(),
       status: method.status,
+      paymentStatus: method.id === "cash_whatsapp" ? "pending" : "pending",
       fulfillment,
       paymentMethod: method.id,
       paymentLabel: method.label,
@@ -240,20 +274,111 @@ export async function POST(request) {
       deliveryFeeCents,
       totalCents,
       currency: "MXN",
+      payment: null,
     }
 
     await saveOrder(order)
 
-    try {
-      await sendEmail({
-        to: config.email.supportEmail,
-        subject: `Nuevo pedido ${order.id} — $${formatPrice(order.totalCents)} MXN`,
-        body: buildOwnerEmail(order),
-      })
-    } catch (emailFailure) {
-      console.error("[orders] aviso por correo", emailFailure)
+    const origin = new URL(request.url).origin
+    const names = splitCustomerName(customer.name)
+    const openpayCustomer = {
+      ...names,
+      phone_number: order.customer.phone.replace(/\D/g, ""),
+      email: customer.email,
     }
 
+    if (method.id === "card") {
+      const chargeBase = {
+        method: "card",
+        source_id: String(body.payment.tokenId).trim(),
+        amount: pesosFromCents(totalCents),
+        currency: "MXN",
+        description: `Pedido ${id} The Good Co.`,
+        order_id: id,
+        device_session_id: String(body?.payment?.deviceSessionId || "").slice(0, 255),
+        customer: openpayCustomer,
+      }
+
+      let charge
+      try {
+        charge = await createCardCharge(chargeBase)
+      } catch (chargeError) {
+        if (chargeError?.code === 3005) {
+          try {
+            charge = await createCardCharge({
+              ...chargeBase,
+              order_id: `${id}-3DS`,
+              use_3d_secure: true,
+              redirect_url: `${origin}/api/openpay/return`,
+            })
+          } catch (secureError) {
+            await updateOrder(id, { paymentStatus: "failed", status: "cancelled" })
+            return fail(friendlyOpenPayError(secureError), 402, "card")
+          }
+        } else {
+          await updateOrder(id, { paymentStatus: "failed", status: "cancelled" })
+          return fail(friendlyOpenPayError(chargeError), 402, "card")
+        }
+      }
+
+      const redirectUrl = charge?.payment_method?.url || null
+      const paid = charge?.status === "completed"
+      const updated = await updateOrder(id, {
+        paymentStatus: paid ? "paid" : "pending",
+        status: paid ? "confirmed" : method.status,
+        paidAt: paid ? new Date().toISOString() : null,
+        payment: {
+          provider: "openpay",
+          method: "card",
+          chargeId: charge.id,
+          status: charge.status,
+          redirectUrl,
+          cardBrand: charge?.card?.brand || null,
+          cardLast4: String(charge?.card?.card_number || "").slice(-4) || null,
+        },
+      })
+      if (paid) await notifyOwner(updated)
+      return NextResponse.json({ ok: true, order: updated, redirectUrl })
+    }
+
+    if (method.id === "spei") {
+      const due = new Date(Date.now() + (config.checkout.openpay?.speiHours || 24) * 60 * 60 * 1000)
+      let charge
+      try {
+        charge = await createSpeiCharge({
+          method: "bank_account",
+          amount: pesosFromCents(totalCents),
+          description: `Pedido ${id} The Good Co.`,
+          order_id: id,
+          due_date: due.toISOString().replace(/\.\d{3}Z$/, "Z"),
+          customer: openpayCustomer,
+        })
+      } catch (speiError) {
+        console.error("[orders] spei", speiError?.code || speiError?.message || speiError)
+        await updateOrder(id, { paymentStatus: "failed", status: "cancelled" })
+        return fail("No pudimos generar los datos de SPEI. Intenta de nuevo.", 502, "channel")
+      }
+
+      const pm = charge.payment_method || {}
+      const updated = await updateOrder(id, {
+        payment: {
+          provider: "openpay",
+          method: "spei",
+          chargeId: charge.id,
+          status: charge.status,
+          clabe: pm.clabe || null,
+          bank: pm.bank || null,
+          agreement: pm.agreement || null,
+          // En OpenPay, payment_method.name es la referencia de 20 dígitos, no el beneficiario.
+          reference: pm.name || null,
+          dueAt: charge.due_date || due.toISOString(),
+        },
+      })
+      await notifyOwner(updated)
+      return NextResponse.json({ ok: true, order: updated })
+    }
+
+    await notifyOwner(order)
     return NextResponse.json({ ok: true, order })
   } catch (error) {
     console.error("[orders]", error)

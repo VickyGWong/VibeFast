@@ -44,7 +44,7 @@ export function getOrderWhatsAppUrl(order) {
 }
 
 /**
- * Aviso por WhatsApp cuando ya se pagó en línea (Clip no vincula el pago con el pedido).
+ * Aviso por WhatsApp cuando el pago en línea ya quedó confirmado.
  * @param {Record<string, any>} order
  */
 export function getPaidWhatsAppUrl(order) {

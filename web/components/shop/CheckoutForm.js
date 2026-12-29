@@ -28,6 +28,7 @@ import {
 import { formatPrice } from "@/lib/whatsapp"
 import { trackEvent } from "@/lib/analytics/track"
 import SlotCalendar from "@/components/shop/SlotCalendar"
+import OpenPayCardForm from "@/components/shop/OpenPayCardForm"
 
 const DeliveryMap = dynamic(() => import("@/components/landing/DeliveryMap"), {
   ssr: false,
@@ -45,6 +46,7 @@ const FIELD_STEP = {
   name: 1,
   phone: 1,
   email: 1,
+  card: 4,
   street: 2,
   extNumber: 2,
   intNumber: 2,
@@ -56,10 +58,16 @@ const FIELD_STEP = {
 }
 
 const CHANNEL_COPY = {
-  online: {
-    title: "En línea",
-    body: "Puedes pagar con tarjeta de crédito, débito o transferencia.",
-    note: "Al confirmar te mostramos el link de pago seguro de Clip.",
+  card: {
+    title: "Tarjeta",
+    body: "Paga con tarjeta de crédito o débito, sin salir de la página.",
+    note: "Si tu banco lo pide, te llevará un momento a verificar la compra.",
+    icon: CreditCard,
+  },
+  spei: {
+    title: "Transferencia SPEI",
+    body: "Te damos una CLABE para transferir el total exacto.",
+    note: "El pedido se confirma cuando llega la transferencia.",
     icon: CreditCard,
   },
   cash_whatsapp: {
@@ -161,6 +169,7 @@ export default function CheckoutForm() {
   const [selectedDate, setSelectedDate] = useState("")
   const [slotId, setSlotId] = useState("")
   const [channel, setChannel] = useState("")
+  const cardApiRef = useRef(null)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState("")
 
@@ -382,10 +391,24 @@ export default function CheckoutForm() {
       showErrors({ channel: "Elige cómo quieres terminar tu compra." })
       return
     }
+    if ((channel === "card" || channel === "spei") && !customer.email.trim()) {
+      setStep(1)
+      showErrors({ email: "Para pagar con tarjeta o SPEI necesitamos tu correo." })
+      return
+    }
 
     setSubmitting(true)
     setFormError("")
     try {
+      let payment
+      if (channel === "card") {
+        if (!cardApiRef.current) {
+          setFormError("El formulario de tarjeta todavía no está listo.")
+          return
+        }
+        payment = await cardApiRef.current.tokenize()
+      }
+
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -397,6 +420,7 @@ export default function CheckoutForm() {
           })),
           fulfillment,
           paymentMethod: channel,
+          payment,
           customer,
           slotId,
           delivery:
@@ -439,9 +463,13 @@ export default function CheckoutForm() {
         total: data.order.totalCents / 100,
       })
       clear()
+      if (data.redirectUrl) {
+        window.location.assign(data.redirectUrl)
+        return
+      }
       router.push(`/compra/${data.order.id}`)
-    } catch {
-      setFormError("Hubo un problema de conexión. Intenta de nuevo.")
+    } catch (submitError) {
+      setFormError(submitError?.message || "Hubo un problema de conexión. Intenta de nuevo.")
     } finally {
       setSubmitting(false)
     }
@@ -845,6 +873,7 @@ export default function CheckoutForm() {
                       checked={channel === method.id}
                       onChange={(value) => {
                         setChannel(value)
+                        cardApiRef.current = null
                         clearError("channel")
                       }}
                       icon={copy.icon}
@@ -859,6 +888,12 @@ export default function CheckoutForm() {
             </fieldset>
             {errors.channel && (
               <p className="mt-3 text-xs font-bold text-coral">{errors.channel}</p>
+            )}
+            {channel === "card" && <OpenPayCardForm onReady={(api) => { cardApiRef.current = api }} />}
+            {channel === "spei" && (
+              <p className="mt-4 text-sm text-deep/70">
+                Al confirmar te mostramos la CLABE, el monto y la fecha límite para transferir.
+              </p>
             )}
           </section>
         )}
@@ -894,8 +929,10 @@ export default function CheckoutForm() {
               </>
             ) : step < 4 ? (
               "Continuar"
-            ) : channel === "online" ? (
-              "Confirmar y pagar en línea"
+            ) : channel === "card" ? (
+              "Pagar con tarjeta"
+            ) : channel === "spei" ? (
+              "Generar datos de SPEI"
             ) : (
               "Confirmar pedido"
             )}
